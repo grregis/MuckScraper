@@ -42,6 +42,10 @@ All notable changes to MuckScraper are documented here.
   because two of their article titles look alike (a newsletter title covering
   two stories, or two events in one place); near-identical titles now also
   need the stories' articles to be alike, as shared title words already did.
+- Published editions stay as they went out. A past edition is re-exported
+  only to fill in a story that had no text yet (after an LLM outage), not
+  every time one of its stories gains articles and is rewritten; that had
+  put a regenerated headline back on a hand-corrected page.
 
 ## [1.2.0] - 2026-11-12
 
