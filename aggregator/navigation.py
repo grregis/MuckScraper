@@ -8,6 +8,8 @@ The account menu does the same, so Profile / Users / Admin Tools can return
 to the page the menu was opened from. Only same-site relative paths are
 accepted (no scheme, no host, no "//"), so `back` can't send anyone off-site.
 """
+from urllib.parse import parse_qsl, urlencode
+
 from flask import request, url_for
 
 # Pages a reader browses from. Anywhere else, the account menu carries the
@@ -36,9 +38,31 @@ def safe_back(value):
     return value
 
 
+def _without_back(path):
+    """`path` with any `back` parameter removed from its query string."""
+    base, sep, query = path.partition("?")
+    if not sep:
+        return path
+    kept = [(k, v) for k, v in parse_qsl(query, keep_blank_values=True) if k != "back"]
+    return f"{base}?{urlencode(kept)}" if kept else base
+
+
 def current_back():
-    """This page's path and query string, for a `back` parameter."""
-    return request.full_path.rstrip("?")
+    """This page's path and query string, for a `back` parameter.
+
+    The page's own `back` is kept one level deep only: the `back` inside it
+    is dropped. Before 2026-11-23 every hop nested the previous page's whole
+    address, so two pages linking to each other (a story and its op-ed
+    columns) made endlessly longer, ever-new URLs, and a crawler on the
+    sample site walked thousands of them. One level still takes a reader
+    Feed -> Story -> Article -> Story -> Feed."""
+    path = request.path
+    args = []
+    for key, value in request.args.items(multi=True):
+        if key == "back":
+            value = _without_back(value)
+        args.append((key, value))
+    return f"{path}?{urlencode(args)}" if args else path
 
 
 def incoming_back():

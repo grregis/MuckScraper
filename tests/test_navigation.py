@@ -51,3 +51,29 @@ def test_back_to_feed_lands_on_the_card():
     assert c["article"] == "story-5"
     assert c["search_article"] == "article-9"
     assert c["has_fragment"] == "/admin/articles#story-1"
+
+
+def _current_back(url):
+    from flask import Flask
+    from aggregator.navigation import current_back
+    app = Flask(__name__)
+    with app.test_request_context(url):
+        return current_back()
+
+
+def test_current_back_keeps_one_level_only():
+    # 2026-11-23: nesting every hop made endless URLs that a crawler walked.
+    assert _current_back("/story/5") == "/story/5"
+    assert _current_back("/admin/articles?range=7d&page=2") == "/admin/articles?range=7d&page=2"
+    once = _current_back("/story/5?back=/admin/articles%3Frange%3D7d")
+    assert once == "/story/5?back=%2Fadmin%2Farticles%3Frange%3D7d"
+    nested = "/story/84070?back=" + "/admin/oped/5398?back=/story/84070?back=/admin/oped/".replace("?", "%3F").replace("=", "%3D")
+    assert _current_back(nested) == "/story/84070?back=%2Fadmin%2Foped%2F5398"
+
+
+def test_bouncing_between_two_pages_stops_growing():
+    url = "/story/1"
+    for _ in range(6):
+        oped = "/admin/oped/2?back=" + __import__("urllib.parse").parse.quote(_current_back(url), safe="")
+        url = "/story/1?back=" + __import__("urllib.parse").parse.quote(_current_back(oped), safe="")
+    assert len(url) < 80

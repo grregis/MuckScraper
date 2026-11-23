@@ -10,7 +10,7 @@ from werkzeug.wrappers import Response
 
 from aggregator.app import create_app
 
-ALWAYS_OPEN = {"auth.login", "auth.logout", "static",
+ALWAYS_OPEN = {"auth.login", "auth.logout", "static", "public.robots_txt",
                # OIDC sign-in (#28), registered only when OIDC is on (production since 2026-10-29).
                "auth.oidc_login", "auth.oidc_callback",
                  # Return from provider sign-out (#40): checks a one-time state, then redirects to sign-in.

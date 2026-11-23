@@ -1,7 +1,7 @@
 import logging
 from collections import OrderedDict
 from datetime import datetime, timedelta
-from flask import Blueprint, render_template, request, redirect, url_for, jsonify
+from flask import Blueprint, render_template, request, redirect, url_for, jsonify, Response
 from flask_login import current_user
 from aggregator import feed_prefs
 from aggregator import story_analysis
@@ -219,6 +219,20 @@ def view_article(article_id):
         ollama_online=ollama_online,
         topics=Topic.query.filter_by(is_active=True).order_by(Topic.sort_order).all(),
     )
+
+
+# Back links carry the page a reader came from (`?back=`), so every list and
+# story has many addresses. Crawlers that obey robots.txt skip those copies.
+ROBOTS_TXT = """User-agent: *
+Disallow: /*?back=
+Disallow: /*&back=
+Disallow: /auth/
+"""
+
+
+@public.route("/robots.txt")
+def robots_txt():
+    return Response(ROBOTS_TXT, mimetype="text/plain")
 
 
 @public.route("/ollama-status")

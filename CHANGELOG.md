@@ -46,6 +46,11 @@ All notable changes to MuckScraper are documented here.
   only to fill in a story that had no text yet (after an LLM outage), not
   every time one of its stories gains articles and is rewritten; that had
   put a regenerated headline back on a hand-corrected page.
+- "Back" links no longer nest: a page passes on the page it came from, but
+  not that page's own back link. Two pages linking to each other (a story and
+  its op-ed columns) used to build ever-longer new addresses, and a crawler
+  walked thousands of them. The app also serves a `robots.txt` that keeps
+  well-behaved crawlers off those back-link copies.
 
 ## [1.2.0] - 2026-11-12
 
