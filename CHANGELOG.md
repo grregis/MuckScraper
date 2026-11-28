@@ -51,6 +51,10 @@ All notable changes to MuckScraper are documented here.
   its op-ed columns) used to build ever-longer new addresses, and a crawler
   walked thousands of them. The app also serves a `robots.txt` that keeps
   well-behaved crawlers off those back-link copies.
+  Old nested addresses now redirect once to their one-level form.
+- The running-story cap no longer links stories just because their headlines
+  name the same holiday ("Thanksgiving" had tied an insurer's tech outage to
+  the Macy's parade).
 
 ## [1.2.0] - 2026-11-12
 

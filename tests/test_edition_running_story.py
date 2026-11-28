@@ -117,3 +117,13 @@ class RunningStoryMembersTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_holiday_names_do_not_link_stories():
+    # 2026-11-27/28: "Thanksgiving" capped an Allstate outage and a storm story.
+    from news_fetcher.fetch_and_store_articles.edition_publish import headline_proper_tokens
+    assert headline_proper_tokens("Allstate experiences tech outage over Thanksgiving week") == set()
+    assert headline_proper_tokens("Wall Street stages major comeback during Thanksgiving-shortened trading week") == {"street", "shortened"}
+    assert "thanksgiving" not in headline_proper_tokens("Storm delays Macy's Thanksgiving Day Parade")
+    assert "macy" in headline_proper_tokens("Storm delays Macy's Thanksgiving Day Parade")
+

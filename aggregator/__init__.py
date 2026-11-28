@@ -111,6 +111,17 @@ def create_app():
     app.register_blueprint(admin,  url_prefix='/admin')
     app.register_blueprint(auth,   url_prefix='/auth')
 
+    # Old nested back-link addresses (before 2026-11-23) redirect once to
+    # their one-level form, so crawlers stop walking the queue they built.
+    from flask import redirect as _redirect
+    from aggregator.navigation import nested_back_redirect
+
+    @app.before_request
+    def _flatten_nested_back():
+        target = nested_back_redirect()
+        if target:
+            return _redirect(target, code=301)
+
     from aggregator import config_store
     config_store.install()
 

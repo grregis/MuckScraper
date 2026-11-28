@@ -306,6 +306,11 @@ EDITION_RUNNING_STORY_COMMON_TOKENS = {
     "wednesday", "thursday", "friday", "saturday", "sunday", "new", "north",
     "south", "east", "west", "city", "county", "national", "international",
     "world", "global", "black", "christmas", "olympics", "olympic",
+    # Holidays: every story that week says "Thanksgiving"; on 2026-11-27/28 it
+    # capped an Allstate outage and a storm power story as part of the
+    # Macy's parade.
+    "thanksgiving", "easter", "halloween", "hanukkah", "passover", "ramadan",
+    "eid", "diwali", "kwanzaa", "juneteenth", "valentine", "eve", "day",
     # US states (two-word names by their distinctive half)
     "alabama", "alaska", "arizona", "arkansas", "california", "colorado",
     "connecticut", "delaware", "florida", "georgia", "hawaii", "idaho",

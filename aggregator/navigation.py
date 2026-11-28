@@ -95,3 +95,14 @@ def menu_back():
     if request.endpoint in FEED_ENDPOINTS:
         return current_back()
     return incoming_back()
+
+
+def nested_back_redirect():
+    """The one-level address for a request whose `back` itself carries a
+    `back`, else None. Addresses nested before 2026-11-23 stay in crawler
+    queues; redirecting them permanently (once) stops them paying off."""
+    value = request.args.get("back")
+    if not value or "back=" not in value.lower() and "back%3d" not in value.lower():
+        return None
+    return current_back()
+

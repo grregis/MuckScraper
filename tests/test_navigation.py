@@ -77,3 +77,20 @@ def test_bouncing_between_two_pages_stops_growing():
         oped = "/admin/oped/2?back=" + __import__("urllib.parse").parse.quote(_current_back(url), safe="")
         url = "/story/1?back=" + __import__("urllib.parse").parse.quote(_current_back(oped), safe="")
     assert len(url) < 80
+
+
+def _redirect_for(url):
+    from flask import Flask
+    from aggregator.navigation import nested_back_redirect
+    app = Flask(__name__)
+    with app.test_request_context(url):
+        return nested_back_redirect()
+
+
+def test_nested_back_addresses_redirect_to_one_level():
+    old = "/admin/oped/5371?back=/story/84070?back=/admin/oped/5371?back=/story/84070%3Fback%3D/admin/oped/5371"
+    target = _redirect_for(old)
+    assert target == "/admin/oped/5371?back=%2Fstory%2F84070"
+    assert _redirect_for(target) is None            # one hop, no loop
+    assert _redirect_for("/story/5?back=/admin/articles%3Frange%3D7d") is None
+    assert _redirect_for("/story/5") is None
