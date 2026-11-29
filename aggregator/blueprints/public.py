@@ -12,7 +12,7 @@ from aggregator.feed_export import (
     request_wants_feed,
 )
 from aggregator.blueprints.admin._shared import story_bias_totals
-from aggregator.permissions import public_or_login, public_read_enabled
+from aggregator.permissions import public_or_login, public_or_login_fragment, public_read_enabled
 from aggregator.models import Article, Story, Topic, RawArticlePayload, Edition, EditionStory
 from aggregator.opinion import opinion_for_story, published_edition_opinion_cards, split_by_leaning
 from aggregator.story_view import apply_aggregator_filter, annotate_edition_story_flags
@@ -236,7 +236,7 @@ def robots_txt():
 
 
 @public.route("/ollama-status")
-@public_or_login
+@public_or_login_fragment
 def ollama_status():
     # Unauthenticated route -- never the host/role, which would otherwise leak
     # internal network details (e.g. a LAN IP) to anyone. llm_status_detail_public()

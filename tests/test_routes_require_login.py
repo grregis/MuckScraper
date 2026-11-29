@@ -37,7 +37,9 @@ def _signed_out_answers(public_read):
         url = rule.build({arg: 1 for arg in rule.arguments}, append_unknown=False)[1]
         response = client.get(url, base_url="http://localhost")
         location = response.headers.get("Location", "")
-        if not (response.status_code in (301, 302) and "/auth/login" in location):
+        # A 401 answers nothing either: it is what background fragments send, so a
+        # page's script can send the browser to the login page itself.
+        if not (response.status_code in (301, 302) and "/auth/login" in location) and response.status_code != 401:
             answered.add(rule.endpoint)
     return answered
 
