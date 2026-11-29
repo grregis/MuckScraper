@@ -1,0 +1,87 @@
+/*
+ * Read state (static/js/reads.js): the Mark as read button on Headlines cards,
+ * the slide-out, the Undo toast, the read toggle on the story and article
+ * pages, and the Recently read list. Linked after theme.css.
+ */
+
+/* ── Headlines ── */
+.hl-item { margin-bottom: 0; }
+.read-hidden-note { color: var(--text-muted); font-size: var(--fs-meta); margin-bottom: 8px; }
+.read-hidden-note a { color: var(--accent-text); }
+.btn-read { display: inline-flex; align-items: center; gap: 6px; border: 0; cursor: pointer; font: inherit; }
+.btn-read .icon { width: 16px; height: 16px; }
+
+/* ── Slide out, close up (reads.js slideOut / slideIn) ── */
+.read-leaving {
+    transform: translateX(48px); opacity: 0; pointer-events: none;
+    transition: transform 0.22s ease, opacity 0.22s ease;
+}
+.read-collapsing {
+    height: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important;
+    padding-top: 0 !important; padding-bottom: 0 !important; overflow: hidden;
+    transition: height 0.26s ease, margin 0.26s ease, padding 0.26s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+    .read-leaving, .read-collapsing { transition: none; }
+}
+
+/* ── Undo toast: up for 12 seconds (UNDO_MS in reads.js) ── */
+.read-toast {
+    position: fixed; left: 50%; bottom: 28px; z-index: 1000;
+    transform: translate(-50%, 16px); opacity: 0; visibility: hidden;
+    display: flex; align-items: center; gap: 16px; overflow: hidden;
+    max-width: calc(100vw - 32px);
+    padding: 12px 12px 12px 18px; border-radius: 10px;
+    background: var(--topbar-bg); color: #fff; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.3);
+    font: inherit; font-size: 15px; font-weight: 700;
+    transition: transform 0.18s ease, opacity 0.18s ease, visibility 0s linear 0.18s;
+}
+.read-toast.show { transform: translate(-50%, 0); opacity: 1; visibility: visible; transition-delay: 0s; }
+.read-toast-undo {
+    width: 36px; height: 36px; flex: 0 0 auto; padding: 0; border: 2px solid rgba(255, 255, 255, 0.6); border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: transparent; color: #fff; font: inherit; cursor: pointer;
+}
+.read-toast-undo[hidden] { display: none; }
+.read-toast-text { white-space: nowrap; }
+.read-toast-undo:hover, .read-toast-undo:focus-visible { background: #fff; color: var(--topbar-bg); border-color: #fff; outline: none; }
+.read-toast-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255, 255, 255, 0.45); transform-origin: left; transform: scaleX(0); }
+.read-toast.show .read-toast-bar { animation: read-toast-count 12s linear forwards; }
+@keyframes read-toast-count { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* ── Story and article pages ── */
+.read-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.read-head > h1 { flex: 1; min-width: 0; }
+.read-toggle {
+    display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto;
+    padding: 6px 12px; border-radius: 10px; border: 1px solid var(--input-border);
+    background: var(--btn-muted-bg); color: var(--btn-muted-text);
+    font: inherit; font-size: var(--fs-meta); font-weight: 700; cursor: pointer;
+}
+.read-toggle .icon { width: 16px; height: 16px; }
+.read-toggle:hover, .read-toggle:focus-visible { border-color: var(--accent); color: var(--accent-text); outline: none; }
+.read-toggle.is-read { background: var(--accent); border-color: var(--accent); color: #fff; }
+.read-toggle:disabled { cursor: progress; }
+
+/* ── Recently read ── */
+.rr-list { list-style: none; }
+.rr-row { display: flex; align-items: center; gap: 14px; padding: 12px 4px; border-bottom: 1px solid var(--border); }
+.rr-main { flex: 1; min-width: 0; }
+.rr-title { display: block; color: var(--text); font-size: var(--fs-body); font-weight: 700; line-height: 1.35; text-decoration: none; }
+.rr-title:hover { color: var(--accent-text); text-decoration: underline; }
+.rr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; font-size: var(--fs-meta); color: var(--text-muted); }
+.rr-unmark { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; border: 0; cursor: pointer; font: inherit; }
+.rr-unmark .icon { width: 16px; height: 16px; }
+.rr-search { display: flex; gap: 8px; margin: 8px 0 16px; }
+.rr-search input[type="search"] {
+    flex: 1; height: 38px; padding: 0 12px; border-radius: 10px; font: inherit;
+    border: 1px solid var(--input-border); background: var(--surface); color: var(--text);
+}
+.rr-empty { padding: 48px 16px; text-align: center; color: var(--text-faint); font-style: italic; }
+/* The Recently read page loads no shared button styles; match the muted ones on Headlines. */
+.rr-search .btn, .rr-unmark {
+    display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; height: 38px;
+    border: 0; border-radius: 10px; background: var(--btn-muted-bg); color: var(--btn-muted-text);
+    font: inherit; font-size: var(--fs-meta); font-weight: 700; text-decoration: none; cursor: pointer;
+}
+.rr-search .btn:hover, .rr-unmark:hover { background: var(--accent); color: #fff; }
