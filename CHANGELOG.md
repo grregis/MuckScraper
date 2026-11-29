@@ -24,6 +24,10 @@ All notable changes to MuckScraper are documented here.
   turns them off.
 
 ### Changed
+- The low-value filter also drops prediction-market and gambling filler
+  ("Kalshi odds for the Fed", "Polymarket traders say", sportsbook promos,
+  "best sweepstakes casinos" roundups). It matches phrases, not brand names,
+  so news about those companies still gets through.
 - Headlines can be written from titles with their publication dates
   (`{dated_titles}` in the headline prompt), and a headline that copies the
   prompt's own example wording is rejected. The default prompt is unchanged.
