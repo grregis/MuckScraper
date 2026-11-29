@@ -3,6 +3,7 @@
 
 from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 from aggregator import create_app, db
 from aggregator.article_signals import bias_bucket_for_score, is_independent_source
 from aggregator.models import AppSetting, PipelineSchedule, ScheduledFetch
@@ -19,6 +20,7 @@ from news_fetcher.rss_fetcher import (
     get_skewed_story_ids_for_left_enrichment,
 )
 from news_fetcher import llm_client
+from news_fetcher import backfill
 from datetime import datetime, timedelta, timezone
 import logging
 import sys
@@ -171,7 +173,8 @@ _QUALITY_STEP_COUNTERS = {
     "edition_publish": (
         "publish_edition",
         (
-            "story_count", "dedupe_skip_count", "mixed_coverage_count",
+            "story_count", "dedupe_skip_count", "running_story_skip_count",
+            "mixed_coverage_count",
             "caps_skipped_bias", "balance_bucket_counts",
         ),
     ),
@@ -691,6 +694,28 @@ def _notify_n8n():
         logging.warning(f"  [n8n] Webhook failed ({e}) — continuing normally")
 
 
+def _shut_down_or_continue_backfill(mark_idle):
+    """End of a run: fire the shutdown webhook, or, when "continue after
+    runs" is on and this run stopped a backfill, keep the box on and start
+    the backfill again. `mark_idle` marks the run finished; the resume is
+    requested only after it, or the backfill would see the run and stop."""
+    try:
+        resume = backfill.resume_wanted()
+    except Exception as e:
+        logging.warning("  [Backfill] Could not check continue-after-runs (%s)", e)
+        resume = False
+    if resume:
+        logging.info("  [Backfill] Continuing the backfill this run stopped; not shutting the Ollama box down")
+    else:
+        _notify_n8n()
+    mark_idle()
+    if resume:
+        ok, message = backfill.request_resume()
+        logging.info("  [Backfill] %s", message)
+        if not ok:
+            _notify_n8n()
+
+
 def _refresh_inference_health(ollama_state, label):
     """Probe real Ollama inference and set llm_client's wedged flag.
 
@@ -1146,14 +1171,12 @@ def run_all_fetches(run_full_pipeline=True):
         _notify_fetch_report(fetch_report)
 
         # Notify n8n pipeline is done — triggers Ollama machine suspend
-        _notify_n8n()
-
-        _save_json_setting(FETCH_RUN_STATUS_KEY, {
+        _shut_down_or_continue_backfill(lambda: _save_json_setting(FETCH_RUN_STATUS_KEY, {
             "status": "idle",
             "started_at": run_metrics["started_at"],
             "run_full_pipeline": run_full_pipeline,
             "finished_at": run_metrics.get("finished_at"),
-        })
+        }))
 
     logging.info("=== Scheduled fetch run complete ===")
 
@@ -1163,6 +1186,10 @@ if __name__ == "__main__":
 
     with app.app_context():
         db.create_all()
+        # A backfill marked running died with the previous process.
+        backfill.mark_interrupted_at_startup()
+        # A resumed backfill that runs out of work lets the box shut down.
+        backfill.SUSPEND_HOOK = _notify_n8n
         # Only fetch on startup if enough time has passed
         if should_fetch_now():
             run_all_fetches(
@@ -1195,6 +1222,19 @@ if __name__ == "__main__":
             name=f"Scheduled {'full pipeline' if run_full_pipeline else 'fetch-only'} run at {hour}:00 ({TIMEZONE})",
             replace_existing=True,
         )
+
+    # Backfill requests from the admin page or the command line. The job only
+    # looks for a request and starts the backfill in its own thread.
+    # APScheduler logs every execution at INFO; keep this one out of the log.
+    logging.getLogger("apscheduler.executors.default").addFilter(
+        lambda record: "Backfill request check" not in record.getMessage())
+    scheduler.add_job(
+        lambda: backfill.poll(app),
+        trigger=IntervalTrigger(seconds=15),
+        id="backfill_poll",
+        name="Backfill request check",
+        replace_existing=True,
+    )
 
     logging.info(
         "Scheduler running with %s scheduled run(s) in %s: %s",

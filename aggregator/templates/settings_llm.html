@@ -1,7 +1,9 @@
 {#- Settings › LLM providers (admin.llm_providers_page,
-    blueprints/admin/llm_settings.py). Provider settings are environment
-    variables, so they are shown here rather than edited. -#}
+    blueprints/admin/llm_settings.py). Routing, keys, models and hosts saved
+    here override the environment (aggregator/config_store.py). Key fields are
+    write-only: the page only ever shows a saved key's last four characters. -#}
 {% extends 'settings_base.html' %}
+{% from '_config_fields.html' import config_field, config_field_styles %}
 {% block title %}LLM providers{% endblock %}
 {% block settings_key %}llm{% endblock %}
 {% from 'breadcrumb.html' import back_link %}
@@ -23,22 +25,35 @@
     <p>The main model writes what readers see (summaries, reports, headlines); the fast model handles the high-volume labelling calls. Each tier can use a different provider.</p>
 </div>
 
-<section class="panel">
+{% include '_flashes.html' %}
+
+<form class="panel" method="POST" action="{{ url_for('admin.save_llm_routing') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="panel-head">
         <div>
             <h2>Routing</h2>
-            <p>Set with LLM_PROVIDER, LLM_FAST_PROVIDER and EMBEDDING_PROVIDER; restart app and scheduler to apply.</p>
+            <p>Which provider serves each tier. Saved choices override LLM_PROVIDER and LLM_FAST_PROVIDER; the app applies them at once and the scheduler within a minute.</p>
         </div>
     </div>
-    {%- for key, label in [('quality', 'Main model'), ('fast', 'Fast model')] %}
+    {%- for key, label, name in [('quality', 'Main model', 'LLM_PROVIDER'), ('fast', 'Fast model', 'LLM_FAST_PROVIDER')] %}
     {%- set t = tiers[key] %}
-    <div class="row">
+    {%- set st = routing_states[name] %}
+    <div class="row routing-row">
         <span>
-            <span class="row-label">{{ label }}</span>
-            <span class="row-sub">{{ provider_labels.get(t.provider, t.provider) }} · {{ t.model or 'no model set' }}</span>
+            <label class="row-label" for="route-{{ key }}">{{ label }}</label>
+            <span class="row-sub">{{ provider_labels.get(t.provider, t.provider) }} · {{ t.model or 'no model set' }}{% if st.source == 'saved' %} · <span class="chip">Saved</span>{% endif %}</span>
         </span>
-        <span style="display: flex; align-items: center; gap: 10px;">
-            <span class="muted" style="font-size: 13px;" id="test-result-{{ key }}" aria-live="polite">{% if not t.configured %}Not configured{% endif %}</span>
+        <span class="routing-controls">
+            <select id="route-{{ key }}" name="{{ name }}">
+                <option value=""{% if st.source != 'saved' %} selected{% endif %}>From environment{% if st.env %} ({{ 'Same as main' if key == 'fast' and st.env == 'main' else provider_labels.get(st.env, st.env) }}){% elif key == 'fast' %} (same as main){% else %} (Ollama){% endif %}</option>
+                {%- if key == 'fast' %}
+                <option value="main"{% if st.saved == 'main' %} selected{% endif %}>Same as main</option>
+                {%- endif %}
+                {%- for p in chat_providers %}
+                <option value="{{ p }}"{% if st.saved == p %} selected{% endif %}>{{ provider_labels.get(p, p) }}</option>
+                {%- endfor %}
+            </select>
+            <span class="muted test-result" id="test-result-{{ key }}" aria-live="polite">{% if not t.configured %}Not configured{% endif %}</span>
             <button type="button" class="btn btn-quiet" data-test-tier="{{ key }}" data-provider="{{ t.provider }}"{% if not t.configured %} disabled{% endif %}>Test</button>
         </span>
     </div>
@@ -46,20 +61,29 @@
     <div class="row">
         <span>
             <span class="row-label">Embeddings</span>
-            <span class="row-sub">{{ provider_labels.get(embedding_provider, embedding_provider) }} · used for story grouping. Switching means re-embedding every story.</span>
+            <span class="row-sub">{{ provider_labels.get(embedding_provider, embedding_provider) }} · used for story grouping. Set with EMBEDDING_PROVIDER, since switching means re-embedding every story.</span>
         </span>
     </div>
-</section>
+    <div class="panel-foot">
+        <button type="submit" class="btn">Save routing</button>
+    </div>
+</form>
 
 <section class="panel">
-    <div class="panel-head"><h2>Providers</h2></div>
+    <div class="panel-head">
+        <div>
+            <h2>Providers</h2>
+            <p>Keys are encrypted before they are stored, with CONFIG_ENCRYPTION_KEY, and are never shown again after saving.{% if not key_source %} This install has no CONFIG_ENCRYPTION_KEY, so saving a key needs one: add it to .env and restart.{% endif %}</p>
+        </div>
+    </div>
     {%- for p in providers %}
-    <details class="row provider"{% if p.roles %} open{% endif %}>
+    <details class="row provider" id="provider-{{ p.key }}"{% if p.roles %} open{% endif %}>
         <summary>
             <span class="provider-name">
                 <span class="row-label">{{ p.name }}</span>
                 {%- if p.is_new %}<span class="chip chip-new">NEW</span>{% endif %}
                 {%- for role in p.roles %}<span class="chip">{{ role }}</span>{% endfor %}
+                {%- if p.saved_count %}<span class="chip chip-saved">{{ p.saved_count }} saved</span>{% endif %}
             </span>
             <span class="provider-status">
                 {%- if p.key == 'ollama' and p.live %}
@@ -71,12 +95,21 @@
                 {%- endif %}
             </span>
         </summary>
-        <dl class="facts">
-            {%- for name, value in p.facts %}
-            <dt>{{ name }}</dt><dd>{{ value }}</dd>
-            {%- endfor %}
-            <dt>Variables</dt><dd><code>{{ p.env }}</code></dd>
-        </dl>
+        <form class="provider-form config-field-form" method="POST" action="{{ url_for('admin.save_llm_provider', key=p.key) }}" autocomplete="off">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {%- for f in p.fields %}{{ config_field(f) }}{% endfor %}
+            {%- if p.facts %}
+            <dl class="facts">
+                {%- for name, value in p.facts %}
+                <dt>{{ name }}</dt><dd>{{ value }}</dd>
+                {%- endfor %}
+            </dl>
+            {%- endif %}
+            <div class="provider-actions">
+                <span class="muted">Leave a field blank to use the environment value shown.</span>
+                <button type="submit" class="btn">Save {{ p.name }}</button>
+            </div>
+        </form>
     </details>
     {%- endfor %}
 </section>
@@ -134,6 +167,66 @@
     </form>
     {%- endif %}
 </section>
+
+<section class="panel" id="backfill">
+    <div class="panel-head">
+        <div>
+            <h2>Backfill summaries and analysis</h2>
+            <p>Go through every story already in the database and write what is missing: article summaries and analyses, the story summary and the deep report (rewritten when the story has gained articles since). Runs in the scheduler between pipeline runs: it waits for the main model and stops by itself 10 minutes before the next run. Stopping is safe at any point; the next start carries on from what is still missing.</p>
+        </div>
+    </div>
+    <div class="row">
+        <span>
+            <span class="row-label">Order</span>
+            <span class="row-sub">Which stories to do first, by their latest article.</span>
+        </span>
+        <span class="backfill-order" role="radiogroup" aria-label="Order">
+            <label><input type="radio" name="backfill-order" value="newest" checked> Newest first</label>
+            <label><input type="radio" name="backfill-order" value="oldest"> Oldest first</label>
+        </span>
+    </div>
+    <form class="row" id="backfill-auto-resume" method="POST" action="{{ url_for('admin.toggle_backfill_auto_resume') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="enabled" value="{{ 'false' if backfill_auto_resume else 'true' }}">
+        <span>
+            <span class="row-label">Continue after runs</span>
+            <span class="row-sub">When a run stops the backfill, start it again when the run ends, and keep the Ollama machine on instead of shutting it down. Once the backfill has nothing left to do, the machine shuts down as usual. A backfill you stop yourself stays stopped.
+                {%- if backfill_auto_resume_source == 'admin' %} Set here; <code>BACKFILL_AUTO_RESUME</code> in .env says {{ 'on' if backfill_auto_resume_env else 'off' }}.{% else %} From <code>BACKFILL_AUTO_RESUME</code> in .env.{% endif %}</span>
+        </span>
+        <label class="switch">
+            <span class="visually-hidden">Continue after runs</span>
+            <input type="checkbox" onchange="this.form.submit()"{% if backfill_auto_resume %} checked{% endif %}>
+            <span aria-hidden="true"></span>
+        </label>
+    </form>
+    {%- if backfill_auto_resume_source == 'admin' %}
+    <form class="row" method="POST" action="{{ url_for('admin.toggle_backfill_auto_resume') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="reset" value="true">
+        <span class="row-sub">Go back to the .env setting ({{ 'on' if backfill_auto_resume_env else 'off' }}).</span>
+        <button type="submit" class="btn btn-quiet">Use .env setting</button>
+    </form>
+    {%- endif %}
+    {%- if backfill_needs_ack %}
+    <div class="row">
+        <label class="row-sub backfill-ack"><input type="checkbox" id="backfill-ack"> Every call goes to {{ provider_labels.get(tiers.quality.provider, tiers.quality.provider) }}. A backfill makes several calls per story, which can cost money or use up a rate limit on a paid provider.</label>
+    </div>
+    {%- endif %}
+    <div class="row">
+        <span>
+            <span class="row-label" id="backfill-state">Checking…</span>
+            <span class="row-sub" id="backfill-detail" aria-live="polite"></span>
+        </span>
+        <span style="display: flex; gap: 8px;">
+            <button type="button" class="btn btn-primary" id="backfill-start">Start</button>
+            <button type="button" class="btn btn-quiet" id="backfill-stop" disabled>Stop</button>
+        </span>
+    </div>
+    <details class="row backfill-log-wrap">
+        <summary class="row-sub">Log</summary>
+        <pre id="backfill-log" class="backfill-log">(nothing yet)</pre>
+    </details>
+</section>
 {% endblock %}
 
 {% block styles %}
@@ -148,6 +241,20 @@
     .facts dt { color: var(--text-muted); }
     .facts dd { margin: 0; overflow-wrap: anywhere; }
     .facts code { font-size: 12px; }
+    .backfill-order { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; }
+    .backfill-order label, .backfill-ack { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+    .backfill-ack { align-items: flex-start; }
+    .backfill-ack input { margin-top: 3px; }
+    details.backfill-log-wrap { display: block; }
+    details.backfill-log-wrap summary { cursor: pointer; }
+    .backfill-log { margin: 8px 0 0; max-height: 320px; overflow: auto; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .facts { padding: 4px 0 0; }
+    .routing-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+    .routing-controls select { min-width: 200px; }
+    .test-result { font-size: 13px; }
+    .provider-form { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 14px; }
+    {{ config_field_styles() }}
+    .provider-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
 </style>
 {% endblock %}
 
@@ -200,6 +307,67 @@
                 }
             })
             .catch(() => { if (el) el.textContent = 'Status unavailable'; });
+    })();
+
+    // Backfill: start/stop and progress, polled every 5 s while it runs.
+    (function () {
+        const url = '{{ url_for("admin.backfill_status") }}';
+        const state = document.getElementById('backfill-state');
+        const detail = document.getElementById('backfill-detail');
+        const log = document.getElementById('backfill-log');
+        const start = document.getElementById('backfill-start');
+        const stop = document.getElementById('backfill-stop');
+        const ack = document.getElementById('backfill-ack');
+        const labels = { idle: 'Not run yet', starting: 'Starting', running: 'Running',
+                         stopped: 'Stopped', finished: 'Finished', failed: 'Failed' };
+        let timer = null;
+
+        function render(s) {
+            const active = s.status === 'starting' || s.status === 'running';
+            let head = s.pending_start ? 'Start requested, waiting for the scheduler'
+                                       : (labels[s.status] || s.status);
+            if (s.order && s.status !== 'idle' && !s.pending_start) head += ' · ' + s.order + ' first';
+            state.textContent = head;
+            const parts = [];
+            if (s.total != null) parts.push((s.done || 0).toLocaleString() + ' of ' + s.total.toLocaleString() + ' stories');
+            if (s.minutes != null && s.status !== 'idle') parts.push(Math.round(s.minutes) + ' min');
+            if (s.counts) parts.push(Object.entries(s.counts).map(([k, v]) => v.toLocaleString() + ' ' + k).join(', '));
+            if (active && s.current) parts.push('Now: story ' + s.current.id + ', ' + s.current.headline);
+            if (active && s.stop_at) parts.push('Stops by itself at ' + new Date(s.stop_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+            if (!active && s.stop_reason) parts.push('Reason: ' + s.stop_reason);
+            detail.textContent = parts.join(' · ');
+            log.textContent = (s.log && s.log.length) ? s.log.join('\n') : '(nothing yet)';
+            start.disabled = active || s.pending_start;
+            stop.disabled = !(active || s.pending_start);
+            clearTimeout(timer);
+            timer = setTimeout(refresh, (active || s.pending_start) ? 5000 : 30000);
+        }
+
+        function refresh() {
+            fetch(url).then(r => r.json()).then(render)
+                .catch(() => { state.textContent = 'Status unavailable'; timer = setTimeout(refresh, 30000); });
+        }
+
+        function send(body) {
+            start.disabled = stop.disabled = true;
+            fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json',
+                           'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content },
+                body: JSON.stringify(body),
+            })
+                .then(r => r.json())
+                .then(data => { detail.textContent = data.message; setTimeout(refresh, 1500); })
+                .catch(e => { detail.textContent = 'Request failed: ' + e; refresh(); });
+        }
+
+        start.addEventListener('click', () => {
+            if (ack && !ack.checked) { detail.textContent = 'Tick the box above first.'; ack.focus(); return; }
+            const order = document.querySelector('input[name="backfill-order"]:checked').value;
+            send({ action: 'start', order, paid_ack: ack ? ack.checked : false });
+        });
+        stop.addEventListener('click', () => send({ action: 'stop' }));
+        refresh();
     })();
 </script>
 {% endblock %}

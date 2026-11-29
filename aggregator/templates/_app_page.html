@@ -9,6 +9,9 @@
 <script src="{{ url_for('static', filename='js/feed_header.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/search_suggest.js') }}" defer></script>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/app_page.css') }}">
+{% if feed_url %}
+<link rel="alternate" type="application/rss+xml" title="{{ feed_title or 'RSS Feed' }}" href="{{ feed_url }}">
+{% endif %}
 {% block styles %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
