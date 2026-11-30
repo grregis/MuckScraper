@@ -48,6 +48,14 @@ All notable changes to MuckScraper are documented here.
 - After a sign-in session timed out (OIDC `session_lifetime`), the sidebar's
   LLM status poll followed the login redirect and showed the LLM as offline.
   It now gets a 401 and the page reloads to the sign-in page.
+- Rate bias no longer answers Center for nearly every article. It gave the
+  model the title and the first 600 characters (the lede, the most neutral
+  part of a news story) and asked for a bare number. It now reads up to 4,000
+  characters, the prompt names what to judge (framing, word choice, sourcing,
+  selection) and says Center has to be earned, and the reply is read as
+  `LEAN: 3` followed by a one-line reason, or as a bare number. A migration
+  replaces the stored `outlet_bias.by_article` prompt only where it was never
+  edited; run `./install.sh` to apply it.
 - An edition no longer drops a story as a "duplicate" of an unrelated one
   because two of their article titles look alike (a newsletter title covering
   two stories, or two events in one place); near-identical titles now also
