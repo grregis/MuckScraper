@@ -117,8 +117,14 @@
 
     function checkOllamaStatus() {
         fetch('/ollama-status')
-            .then(r => r.json())
+            .then(r => {
+                // Signed out, e.g. the session timed out: reload so the browser
+                // gets the login redirect, rather than showing the LLM as offline.
+                if (r.status === 401 || r.redirected) { location.reload(); return null; }
+                return r.json();
+            })
             .then(data => {
+                if (!data) return;
                 // Fall back to the flat shape if `providers` is ever absent,
                 // so an older cached page still renders something sensible.
                 const entries = (data.providers && data.providers.length)
