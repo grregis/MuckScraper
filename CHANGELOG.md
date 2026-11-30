@@ -31,6 +31,11 @@ All notable changes to MuckScraper are documented here.
   turns them off.
 
 ### Changed
+- Page navigation is one rounded bar: Previous, the page numbers with the
+  current page as a filled circle, and Next. Gaps show an ellipsis that opens
+  a box to type a page number; phones get Previous, "6 of 120" and Next.
+  It replaces the separate First, Previous, page box, Next and Last buttons
+  on All Stories, Grouped Stories, Headlines, Op/Ed and Search.
 - Headlines can be written from titles with their publication dates
   (`{dated_titles}` in the headline prompt), and a headline that copies the
   prompt's own example wording is rejected. The default prompt is unchanged.
