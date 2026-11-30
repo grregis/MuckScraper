@@ -9,6 +9,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon_180.png') }}">
     <title>Login — MuckScraper</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+    <script src="{{ url_for('static', filename='js/theme_toggle.js') }}"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
@@ -126,9 +127,5 @@
     {% endif %}
 </div>
 
-<script>
-    const savedTheme = localStorage.getItem('muckscraper-theme') || 'light';
-    document.documentElement.setAttribute('data-theme', savedTheme);
-</script>
 </body>
 </html>

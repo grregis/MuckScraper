@@ -53,6 +53,13 @@ All notable changes to MuckScraper are documented here.
 - After a sign-in session timed out (OIDC `session_lifetime`), the sidebar's
   LLM status poll followed the login redirect and showed the LLM as offline.
   It now gets a 401 and the page reloads to the sign-in page.
+- Pages settle at first paint. The saved theme was applied by a script at the
+  end of each page, so a dark-theme reader saw a light page flip to dark; the
+  theme script now loads in `<head>` on Headlines, All Stories, the story,
+  article, Op/Ed and editions pages and the login page. It also sets
+  `html[data-sidebar]` from the saved menu state, which `feed_header.css`
+  already expected, so a collapsed sidebar starts collapsed and the centred
+  search no longer slides over once the page's script runs.
 - An edition no longer drops a story as a "duplicate" of an unrelated one
   because two of their article titles look alike (a newsletter title covering
   two stories, or two events in one place); near-identical titles now also
