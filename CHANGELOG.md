@@ -7,6 +7,13 @@ All notable changes to MuckScraper are documented here.
 ## [Unreleased]
 
 ### Added
+- Mark as read, per reader. A signed-in reader can mark a story read from a
+  Headlines card (Mark as read, with Undo for twelve seconds) or from the story
+  or article page. Read stories drop out of that reader's Headlines, with a
+  note saying how many are hidden, and the new Recently read page (sidebar)
+  lists them, newest first, with search and a Mark unread button that brings a
+  story back. Other readers are unaffected, and RSS and JSON feeds still list
+  every story. New table `read_items` (migration `c3a8e5d1b7f4`).
 - Backfill: "Continue after runs" (Settings > LLM providers, or
   `BACKFILL_AUTO_RESUME=true`; off by default). When a scheduled run stops the
   backfill, it starts again when the run ends, in the same order, and the
