@@ -80,9 +80,12 @@
             panel.append(el('div', 'ft-empty', 'No stories or articles match “' + data.q + '”.'));
         }
         const foot = el('div', 'ft-suggest-foot');
-        foot.append(el('span', null, '↑ ↓ to move · Enter to open · Esc to close'));
+        // Phones have no arrow keys, Enter or Esc; the CSS hides this there.
+        foot.append(el('span', 'ft-suggest-keys', '↑ ↓ to move · Enter to open · Esc to close'));
         if (data.all_url) {
-            const all = el('a', null, data.story_total > 1 ? 'See all ' + data.story_total + ' stories →' : 'Open full search →');
+            // At the candidate cap the count is a floor, not the exact total.
+            const count = data.story_total.toLocaleString('en-US') + (data.story_total_capped ? '+' : '');
+            const all = el('a', null, data.story_total > 1 ? 'See all ' + count + ' stories →' : 'Open full search →');
             all.href = data.all_url;
             foot.append(all);
         }

@@ -438,6 +438,12 @@
     .ft-left { flex: 1 1 0; min-width: 0; }
     .ft-right { flex: 0 0 auto; }
     .ft-search-toggle { display: inline-flex; }
+    /* A page's own bar (no section title): the button ends the first row,
+       after the page's title and controls, and the search opens below. */
+    .ft-plain > .ft-search-toggle { order: 1; }
+    /* The key hints mean nothing without a keyboard. */
+    .ft-suggest-keys { display: none; }
+    .ft-suggest-foot a { margin-left: auto; }
     /* 16px so iOS doesn't zoom in when the search takes focus (theme.css
        does the same for every field on touch screens). */
     .ft-search input[type="search"] { font-size: 16px; }

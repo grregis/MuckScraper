@@ -20,9 +20,15 @@
         </form>
 {%- endmacro %}
 {% macro feed_topbar(section_title=none, search_action=none, q="", hidden={}, filter_count=0, suggest_scope=none, placeholder="Search stories, articles, outlets") %}
-{% if section_title is none %}<header class="topbar feed-topbar ft-plain"><div class="ft-center">
+{% if section_title is none %}<header class="topbar feed-topbar ft-plain{% if q %} search-open{% endif %}"><div class="ft-center" id="ft-search-area">
 {{- _search_form(url_for('admin.search_page') if can('reader') else url_for('admin.list_articles'), q, hidden, suggest_scope, placeholder) -}}
-</div>{{ caller() }}</header>{% else %}
+</div>{#- Phones hide the box below 900px, so the plain bar gets the same search
+    button the feed bar has (feed_header.js). It sits before the page's own
+    controls in the markup so those stay the last child; CSS shows it only on
+    phones and puts it at the end of the first row. #}
+<button type="button" class="ft-search-toggle" id="ft-search-toggle" aria-controls="ft-search-area"
+        aria-expanded="{{ 'true' if q else 'false' }}" aria-label="Search" title="Search">{{ icon('search') }}</button>
+{{ caller() }}</header>{% else %}
 <header class="topbar feed-topbar{% if q %} search-open{% endif %}">
     <div class="ft-left">
         {#- Shows and hides the sidebar (sidebar_script.html); the page sets

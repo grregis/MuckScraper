@@ -468,5 +468,8 @@ def search_suggest():
         "stories": stories,
         "articles": articles,
         "story_total": story_page.total,
+        # True when the match list hit SEARCH_CANDIDATE_LIMIT, so story_total
+        # is a floor ("1,000+") rather than the exact number.
+        "story_total_capped": story_ids is not None and len(story_ids) >= SEARCH_CANDIDATE_LIMIT,
         "all_url": all_url,
     })

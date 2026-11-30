@@ -47,6 +47,17 @@ class SearchSuggestTests(unittest.TestCase):
         self.assertEqual(rows.call_args.args[2], 'relevance')
         self.assertEqual(rows.call_args.kwargs['per_page'], 5)
 
+    def test_total_is_flagged_when_the_candidate_cap_is_hit(self):
+        # The header says "1,000+" instead of an exact count at the cap.
+        limit = self.module.SEARCH_CANDIDATE_LIMIT
+        for ids, capped in ((list(range(limit)), True), (list(range(limit - 1)), False)):
+            with patch.object(self.module, 'search_story_ids', return_value=ids), \
+                 patch.object(self.module, 'search_article_ids', return_value=[]), \
+                 patch.object(self.module, '_story_rows', autospec=True, return_value=([], SimpleNamespace(total=len(ids)))), \
+                 patch.object(self.module, '_article_rows', autospec=True, return_value=([], None)):
+                response = self.client.get('/admin/search/suggest?q=trump')
+            self.assertEqual(response.json['story_total_capped'], capped)
+
     def test_backend_failure_uses_sql_fallback(self):
         with patch.object(self.module, 'search_story_ids', side_effect=self.module.SearchUnavailableError('offline')), \
              patch.object(self.module, '_story_rows', autospec=True, return_value=([], SimpleNamespace(total=0))) as rows, \
