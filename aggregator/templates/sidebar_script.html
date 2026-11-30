@@ -47,6 +47,8 @@
             const collapsed = savedSidebar === 'collapsed';
             sidebar.classList.toggle('collapsed', collapsed);
         }
+        // The class now holds the state theme_toggle.js set before paint.
+        document.documentElement.removeAttribute('data-sidebar');
         syncSidebarAccess();
     }
     // Every header gets the same normal-flow slot, on desktop and mobile.

@@ -24,6 +24,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon_180.png') }}">
     <title>MuckScraper: All the muck that's fit to scrape</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+    <script src="{{ url_for('static', filename='js/theme_toggle.js') }}"></script>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/story_card.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/feed_header.css') }}">
     <script src="{{ url_for('static', filename='js/feed_header.js') }}" defer></script>
@@ -191,22 +192,6 @@
 <div id="ai-task-status" style="display:none; position:fixed; right:20px; bottom:20px; max-width:320px; padding:12px 14px; border-radius:12px; border:1px solid var(--border); background:var(--surface); color:var(--text-muted); font-size:13px; box-shadow:0 10px 30px rgba(0,0,0,0.08); z-index:1200;"></div>
 
 <script>
-    // ── Theme ──
-    function applyTheme(theme) {
-        document.documentElement.setAttribute('data-theme', theme);
-    }
-
-    function toggleTheme() {
-        const current = document.documentElement.getAttribute('data-theme');
-        const next = current === 'dark' ? 'light' : 'dark';
-        localStorage.setItem('muckscraper-theme', next);
-        applyTheme(next);
-    }
-
-    // Apply saved theme on load
-    const savedTheme = localStorage.getItem('muckscraper-theme') || 'light';
-    applyTheme(savedTheme);
-
     {% include 'sidebar_script.html' %}
 
     const aiTaskStartUrl = "{{ url_for('admin.start_ai_task') }}";
