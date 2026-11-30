@@ -208,7 +208,7 @@ def strip_video_prefix(title):
     return title
 
 
-@lru_cache(maxsize=8192)
+@lru_cache(maxsize=32768)
 def normalize_title_tokens(title):
     """Normalize headline wording for conservative near-duplicate checks.
 
@@ -219,7 +219,11 @@ def normalize_title_tokens(title):
     generous multiple of the current story count rather than unbounded --
     the scheduler process runs for days, so an unbounded cache would grow
     forever; this one just LRU-evicts stale titles from earlier runs as new
-    ones come in. Callers must never mutate the returned set in place (only
+    ones come in. The size has to stay above the number of titles one pass
+    cycles through (two per story in the lookback window): a cyclic scan over
+    more titles than the cache holds misses every time, which cost about
+    190 ms per article at 6,000 stories against about 5 ms when it fit.
+    Callers must never mutate the returned set in place (only
     read via intersection/union-into-a-copy) since the same set object is
     handed back on every cache hit -- true everywhere it's called today.
     """
@@ -428,9 +432,17 @@ def find_matching_story_with_metadata(article_title, article_embedding, recent_s
 
     from sqlalchemy.orm.exc import ObjectDeletedError
 
+    # A RecentStories pool (news_fetcher/recent_pool.py) answers the title scan
+    # from an inverted index and the embedding search from an in-process
+    # matrix, with the same results as the loops below, which a plain list of
+    # Story objects still goes through.
+    pool = recent_stories if getattr(recent_stories, "is_pool", False) else None
+
     # Title scan (Python): pure string ops, fast regardless of pool size.
     # Finds near-duplicate titles and keyword overlap candidates.
-    for story in recent_stories:
+    if pool is not None:
+        best_title_match, overlap_candidates = pool.title_matches(article_title, titles_are_near_duplicates)
+    for story in (() if pool is not None else recent_stories):
         try:
             candidate_titles = [story.title]
             if story.headline:
@@ -506,7 +518,13 @@ def find_matching_story_with_metadata(article_title, article_embedding, recent_s
     # Python cosine scan as fallback for small candidate sets or if pgvector fails.
     embedding_match_done = False
 
-    if db is not None and recent_stories:
+    if pool is not None:
+        matched_story, similarity = pool.best_embedding_match(article_embedding, exclude_article_id)
+        if matched_story is not None and similarity > best_global_score:
+            best_global_score = similarity
+            best_story = matched_story
+        embedding_match_done = True
+    elif db is not None and recent_stories:
         story_map = {s.id: s for s in recent_stories if s.id is not None}
         valid_ids = list(story_map)
         if valid_ids:

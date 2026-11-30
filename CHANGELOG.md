@@ -34,6 +34,14 @@ All notable changes to MuckScraper are documented here.
 - Headlines can be written from titles with their publication dates
   (`{dated_titles}` in the headline prompt), and a headline that copies the
   prompt's own example wording is rejected. The default prompt is unchanged.
+- Story grouping keeps the week's stories as a light pool instead of loading
+  every one as a full object for each feed batch. Titles are indexed by word,
+  and article embeddings are held in memory as one matrix, so the nearest
+  article is a single dot product rather than a pgvector scan over every
+  stored vector for each new article. Grouping decisions are unchanged (same
+  title rules, same similarity); the grouping review still matches against
+  plain Story lists. The title cache is also larger than the week's titles, so
+  a pass no longer misses it on every lookup.
 - Topics: an article keeps its own topics instead of inheriting its story's
   whole list, and a story's topics are the ones at least a quarter of its
   articles share (small stories keep them all). Before, big stories collected
