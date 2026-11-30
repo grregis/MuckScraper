@@ -3,8 +3,8 @@ from pathlib import Path
 from alembic.script import ScriptDirectory
 
 
-def test_saved_settings_migration_is_the_single_head():
+def test_saved_settings_migration_follows_a_real_revision_and_there_is_one_head():
     root = Path(__file__).resolve().parents[1]
     script = ScriptDirectory(str(root/'migrations'))
-    assert script.get_heads() == ['d3b8f6a1e2c9']
+    assert len(script.get_heads()) == 1
     assert script.get_revision('d3b8f6a1e2c9').down_revision == 'b8d2e4f6a901'

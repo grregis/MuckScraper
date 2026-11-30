@@ -14,9 +14,11 @@
     <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='favicon_192.png') }}">
     <link rel="icon" type="image/png" sizes="512x512" href="{{ url_for('static', filename='favicon_512.png') }}">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon_180.png') }}">
+    {% if current_user.is_authenticated %}<meta name="csrf-token" content="{{ csrf_token() }}">{% endif %}
     <title>Headlines — MuckScraper</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/story_card.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/reads.css') }}">
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
@@ -54,6 +56,9 @@
         <div>
             <h1>Headlines</h1>
             <div class="subtitle">{{ edition_label }}</div>
+            {% if hidden_read %}
+            <div class="read-hidden-note">{{ hidden_read }} {{ 'story' if hidden_read == 1 else 'stories' }} you've read {{ 'is' if hidden_read == 1 else 'are' }} hidden · <a href="{{ url_for('reading.recently_read') }}">Recently read</a></div>
+            {% endif %}
         </div>
         <div class="edition-links">
             {% if is_past_edition %}
@@ -70,7 +75,9 @@
     {% endif %}
 
     {% if stories %}
+        {% set can_mark_read = current_user.is_authenticated %}
         {% for story in stories %}
+        {% if can_mark_read %}<div class="hl-item" data-story-id="{{ story.id }}">{% endif %}
         {% call story_card(story) %}
             {{ bias_balance(story) }}
 
@@ -85,8 +92,12 @@
 
             <div class="card-actions">
                 <a href="{{ url_for('public.view_story', story_id=story.id, back=current_back()) }}" class="btn btn-dark">View full coverage & analysis →</a>
+                {% if can_mark_read %}
+                <button type="button" class="btn btn-muted btn-read" data-mark-read title="Hides it from Headlines. Find it again under Recently read.">{{ icon('glasses') }} Mark as read</button>
+                {% endif %}
             </div>
         {% endcall %}
+        {% if can_mark_read %}</div>{% endif %}
         {% endfor %}
 
         {{ pager(page, total_pages) }}
@@ -116,4 +127,5 @@
     {% include 'sidebar_script.html' %}
 </script>
 <script src="{{ url_for('static', filename='js/local_time.js') }}" data-timezone="{{ config['DISPLAY_TIMEZONE'] }}"></script>
+{% if current_user.is_authenticated %}<script src="{{ url_for('static', filename='js/reads.js') }}" data-read-url="{{ url_for('reading.toggle_read', kind='KIND', item_id=0) }}"></script>{% endif %}
 {% endblock %}

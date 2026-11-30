@@ -3,7 +3,7 @@ from collections import OrderedDict
 from datetime import datetime, timedelta
 from flask import Blueprint, render_template, request, redirect, url_for, jsonify, Response
 from flask_login import current_user
-from aggregator import feed_prefs
+from aggregator import feed_prefs, reads
 from aggregator import story_analysis
 from aggregator.feed_export import (
     render_feed_or_template,
@@ -12,7 +12,7 @@ from aggregator.feed_export import (
     request_wants_feed,
 )
 from aggregator.blueprints.admin._shared import story_bias_totals
-from aggregator.permissions import public_or_login, public_read_enabled
+from aggregator.permissions import public_or_login, public_or_login_fragment, public_read_enabled
 from aggregator.models import Article, Story, Topic, RawArticlePayload, Edition, EditionStory
 from aggregator.opinion import opinion_for_story, published_edition_opinion_cards, split_by_leaning
 from aggregator.story_view import apply_aggregator_filter, annotate_edition_story_flags
@@ -74,8 +74,16 @@ def headlines_feed():
 
     wants_feed = is_feed_export_enabled() and request_wants_feed()
 
+    # Stories the signed-in reader marked read drop out of the page (reads.py);
+    # Recently read lists them. Feeds are not per reader, so they keep them.
+    read_story_ids = (reads.read_ids(current_user.id, "story")
+                      if current_user.is_authenticated and not wants_feed else set())
+    hidden_read = 0
+
     if latest_edition:
         all_edition_stories = latest_edition.edition_stories.order_by(EditionStory.rank).all()
+        hidden_read = sum(1 for es in all_edition_stories if es.story_id in read_story_ids)
+        all_edition_stories = [es for es in all_edition_stories if es.story_id not in read_story_ids]
         total_stories = len(all_edition_stories)
         if wants_feed:
             stories = annotate_edition_story_flags(all_edition_stories)
@@ -93,6 +101,8 @@ def headlines_feed():
             Story.created_at >= cutoff,
             Story.headline_score > 0
         ).order_by(Story.headline_score.desc()).limit(20).all()
+        hidden_read = sum(1 for s in all_stories if s.id in read_story_ids)
+        all_stories = [s for s in all_stories if s.id not in read_story_ids]
         total_stories = len(all_stories)
         if wants_feed:
             stories = all_stories
@@ -110,6 +120,7 @@ def headlines_feed():
     return render_feed_or_template(
         "headlines_feed.html",
         stories=stories,
+        hidden_read=hidden_read,
         feed_title=f"MuckScraper — {edition_label}",
         feed_description="Curated top stories and balanced coverage from MuckScraper",
         edition_label=edition_label,
@@ -203,6 +214,7 @@ def view_story(story_id):
         analysis=story_analysis.layout(story.deep_report),
         opinion=opinion_for_story(story.id),
         ollama_online=ollama_online,
+        read_item=reads.get(current_user.id, "story", story.id) if current_user.is_authenticated else None,
         topics=Topic.query.filter_by(is_active=True).order_by(Topic.sort_order).all(),
     )
 
@@ -217,6 +229,7 @@ def view_article(article_id):
         "article.html",
         article=article,
         ollama_online=ollama_online,
+        read_item=reads.get(current_user.id, "article", article.id) if current_user.is_authenticated else None,
         topics=Topic.query.filter_by(is_active=True).order_by(Topic.sort_order).all(),
     )
 
@@ -236,7 +249,7 @@ def robots_txt():
 
 
 @public.route("/ollama-status")
-@public_or_login
+@public_or_login_fragment
 def ollama_status():
     # Unauthenticated route -- never the host/role, which would otherwise leak
     # internal network details (e.g. a LAN IP) to anyone. llm_status_detail_public()
