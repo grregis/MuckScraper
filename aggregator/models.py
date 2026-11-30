@@ -172,6 +172,7 @@ class Article(db.Model):
         db.Index("ix_articles_outlet_id",  "outlet_id"),
         db.Index("ix_articles_story_id",   "story_id"),
         db.Index("ix_articles_bias_score", "bias_score"),
+        db.Index("ix_articles_fetched_at", "fetched_at"),
         db.Index("ix_articles_search_vector", "search_vector", postgresql_using="gin"),
         db.Index("ix_articles_title_trgm", "title", postgresql_using="gin", postgresql_ops={"title": "gin_trgm_ops"}),
     )

@@ -43,6 +43,10 @@ All notable changes to MuckScraper are documented here.
   count as one running story when their headlines share a name (a person,
   company or place, not a party, institution or US state) and their articles
   are alike. One scandal had taken five of an edition's 20 places.
+- `articles.fetched_at` is indexed. The quality report, copy detector,
+  opinion linker, headline generator and scrape blocklist page all select
+  articles fetched since some time and scanned the whole table to do it.
+  Run `./install.sh` to apply the migration.
 
 ### Fixed
 - After a sign-in session timed out (OIDC `session_lifetime`), the sidebar's
