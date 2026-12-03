@@ -47,6 +47,11 @@ All notable changes to MuckScraper are documented here.
   count as one running story when their headlines share a name (a person,
   company or place, not a party, institution or US state) and their articles
   are alike. One scandal had taken five of an edition's 20 places.
+- The copied-articles step skips stories whose articles were all checked
+  after they were fetched, and keeps each article's text fingerprints between
+  runs instead of reading every story's text again. A run with nothing new now
+  finds nothing to do; the marks it sets are unchanged. Its metrics count only
+  the stories it checked.
 
 ### Fixed
 - After a sign-in session timed out (OIDC `session_lifetime`), the sidebar's
