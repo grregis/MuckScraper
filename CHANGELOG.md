@@ -52,6 +52,11 @@ All notable changes to MuckScraper are documented here.
 - After a sign-in session timed out (OIDC `session_lifetime`), the sidebar's
   LLM status poll followed the login redirect and showed the LLM as offline.
   It now gets a 401 and the page reloads to the sign-in page.
+- The startup fetch no longer holds up the scheduler. It ran before the
+  scheduler started, so for the hour or more a run takes, nothing else ran: a
+  backfill requested from the admin page waited for the next restart's run to
+  end. It is now a job of its own, and pipeline runs still never overlap (a
+  scheduled hour that comes during a run is skipped).
 - An edition no longer drops a story as a "duplicate" of an unrelated one
   because two of their article titles look alike (a newsletter title covering
   two stories, or two events in one place); near-identical titles now also

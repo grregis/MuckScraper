@@ -68,5 +68,57 @@ class SchedulerStartupTests(unittest.TestCase):
         self.assertTrue(scheduler.should_run_full_pipeline(now=now, last_fetch=last_fetch))
 
 
+class OneRunAtATimeTests(unittest.TestCase):
+    """The startup run is a scheduler job, so it no longer blocks the other jobs.
+    Pipeline runs must still never overlap."""
+
+    @classmethod
+    def setUpClass(cls):
+        if IMPORT_ERROR is not None:
+            raise unittest.SkipTest(f"Project dependencies are not installed: {IMPORT_ERROR}")
+
+    def test_a_call_during_a_run_is_skipped(self):
+        import threading
+        started, release, runs = threading.Event(), threading.Event(), []
+
+        def slow(full):
+            runs.append(full)
+            started.set()
+            release.wait(5)
+            return "done"
+
+        guarded = scheduler.one_run_at_a_time(slow)
+        first = []
+        worker = threading.Thread(target=lambda: first.append(guarded(True)))
+        worker.start()
+        self.assertTrue(started.wait(5))
+        self.assertIsNone(guarded(False))  # skipped, not queued
+        release.set()
+        worker.join(5)
+        self.assertEqual(first, ["done"])
+        self.assertEqual(runs, [True])
+
+    def test_the_next_run_goes_ahead_after_one_finishes(self):
+        runs = []
+        guarded = scheduler.one_run_at_a_time(lambda full: runs.append(full))
+        guarded(True)
+        guarded(False)
+        self.assertEqual(runs, [True, False])
+
+    def test_a_failed_run_does_not_block_the_next(self):
+        calls = []
+
+        def run(full):
+            calls.append(full)
+            if len(calls) == 1:
+                raise RuntimeError("boom")
+
+        guarded = scheduler.one_run_at_a_time(run)
+        with self.assertRaises(RuntimeError):
+            guarded(True)
+        guarded(False)
+        self.assertEqual(calls, [True, False])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -24,6 +24,7 @@ from news_fetcher import backfill
 from datetime import datetime, timedelta, timezone
 import logging
 import sys
+import threading
 import os
 import requests
 import json
@@ -1181,6 +1182,24 @@ def run_all_fetches(run_full_pipeline=True):
     logging.info("=== Scheduled fetch run complete ===")
 
 
+def one_run_at_a_time(run):
+    """Wrap `run` so a call that comes while another is still going returns at
+    once instead of running alongside it. The scheduler's job threads share
+    one wrapped pipeline run."""
+    lock = threading.Lock()
+
+    def guarded(*args, **kwargs):
+        if not lock.acquire(blocking=False):
+            logging.info("Skipping a pipeline run: the previous one is still going.")
+            return None
+        try:
+            return run(*args, **kwargs)
+        finally:
+            lock.release()
+
+    return guarded
+
+
 if __name__ == "__main__":
     logging.info("Scheduler starting up...")
 
@@ -1190,14 +1209,13 @@ if __name__ == "__main__":
         backfill.mark_interrupted_at_startup()
         # A resumed backfill that runs out of work lets the box shut down.
         backfill.SUSPEND_HOOK = _notify_n8n
-        # Only fetch on startup if enough time has passed
-        if should_fetch_now():
-            run_all_fetches(
-                run_full_pipeline=should_run_full_pipeline(
-                    last_fetch=get_last_fetch_time(),
-                )
-            )
-        else:
+        # Only fetch on startup if enough time has passed. The run itself is a
+        # job below: run here, before scheduler.start(), it held up every other
+        # job (the 15-second backfill request check) for the hour or more a run
+        # takes.
+        startup_fetch = should_fetch_now()
+        startup_full = startup_fetch and should_run_full_pipeline(last_fetch=get_last_fetch_time())
+        if not startup_fetch:
             logging.info("Skipping startup fetch.")
 
         schedule_entries = (
@@ -1213,10 +1231,25 @@ if __name__ == "__main__":
         schedule_snapshot = [(e.hour, e.run_full_pipeline) for e in schedule_entries]
         set_scheduler_started_at()
 
+    # One pipeline run at a time: a scheduled hour that comes while the
+    # startup run (or a long earlier run) is still going is skipped, as it
+    # was when the startup run blocked the scheduler.
+    run_pipeline = one_run_at_a_time(lambda full: run_all_fetches(run_full_pipeline=full))
+
     scheduler = BlockingScheduler()
+    if startup_fetch:
+        scheduler.add_job(
+            run_pipeline,
+            trigger="date",
+            run_date=datetime.now(timezone.utc),
+            args=[startup_full],
+            id="pipeline_startup",
+            name=f"Startup {'full pipeline' if startup_full else 'fetch-only'} run",
+            misfire_grace_time=None,
+        )
     for hour, run_full_pipeline in schedule_snapshot:
         scheduler.add_job(
-            (lambda full=run_full_pipeline: run_all_fetches(run_full_pipeline=full)),
+            (lambda full=run_full_pipeline: run_pipeline(full)),
             trigger=CronTrigger(hour=hour, minute=0, timezone=TIMEZONE),
             id=f"pipeline_schedule_{hour}",
             name=f"Scheduled {'full pipeline' if run_full_pipeline else 'fetch-only'} run at {hour}:00 ({TIMEZONE})",
