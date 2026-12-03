@@ -49,6 +49,9 @@ All notable changes to MuckScraper are documented here.
   are alike. One scandal had taken five of an edition's 20 places.
 
 ### Fixed
+- An edition no longer picks a story with no summary yet whose only readable
+  article is one the summary would leave out as off-topic (a misgrouped
+  article). One went out with no summary or report.
 - After a sign-in session timed out (OIDC `session_lifetime`), the sidebar's
   LLM status poll followed the login redirect and showed the LLM as offline.
   It now gets a 401 and the page reloads to the sign-in page.
