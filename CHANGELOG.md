@@ -6,6 +6,10 @@ All notable changes to MuckScraper are documented here.
 
 ## [Unreleased]
 
+### Upgrading
+- **Run `./install.sh` between fetches.** It applies one migration, which only
+  adds the `read_items` table (Mark as read). Nothing you configured changes.
+
 ### Added
 - Mark as read, per reader. A signed-in reader can mark a story read from a
   Headlines card (Mark as read, with Undo for twelve seconds) or from the story
