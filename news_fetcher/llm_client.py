@@ -278,6 +278,7 @@ def providers_in_use():
         providers.append(LLM_FAST_PROVIDER)
     return providers
 
+GEMINI_DEFAULT_TIMEOUT_SECONDS = int(os.environ.get("GEMINI_TIMEOUT_SECONDS", "60"))
 _gemini_client = None
 
 
@@ -285,7 +286,11 @@ def _get_gemini_client():
     global _gemini_client
     if _gemini_client is None:
         from google import genai
-        _gemini_client = genai.Client(api_key=GEMINI_API_KEY)
+        from google.genai import types
+        _gemini_client = genai.Client(
+            api_key=GEMINI_API_KEY,
+            http_options=types.HttpOptions(timeout=GEMINI_DEFAULT_TIMEOUT_SECONDS * 1000),
+        )
     return _gemini_client
 
 
@@ -645,11 +650,16 @@ def _generate_text_gemini(prompt, timeout, model=None, _attempt=0):
             time.sleep(GEMINI_MIN_INTERVAL_SECONDS - elapsed)
 
     try:
+        from google.genai import types
         _last_gemini_request_time = time.time()
         client = _get_gemini_client()
+        timeout_ms = int(max(1, timeout or GEMINI_DEFAULT_TIMEOUT_SECONDS) * 1000)
         response = client.models.generate_content(
             model=model or GEMINI_MODEL,
             contents=prompt,
+            config=types.GenerateContentConfig(
+                http_options=types.HttpOptions(timeout=timeout_ms),
+            ),
         )
         text = (response.text or "").strip()
         _gemini_daily_quota_logged = False
@@ -868,7 +878,10 @@ def _get_embedding_gemini(text):
         response = client.models.embed_content(
             model=GEMINI_EMBEDDING_MODEL,
             contents=text,
-            config=types.EmbedContentConfig(output_dimensionality=768),
+            config=types.EmbedContentConfig(
+                output_dimensionality=768,
+                http_options=types.HttpOptions(timeout=30_000),
+            ),
         )
         embedding = response.embeddings[0].values
         # gemini-embedding-001 does not auto-normalize truncated output the
