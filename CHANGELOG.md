@@ -43,10 +43,19 @@ All notable changes to MuckScraper are documented here.
   articles share (small stories keep them all). Before, big stories collected
   every topic any article had and passed them on, so a story about a
   nationwide flight ground stop ended up under Sports.
+- Scraping parses each page once. The share-image, metadata, variant-link and
+  byline steps used to parse the same HTML separately with the pure-Python
+  parser; they now share one lxml parse, an article readability cannot read is
+  no longer downloaded and parsed a second time, and the parsed page is released
+  when the scrape ends. The scraped text is unchanged.
 - An edition carries at most two stories from one running story. Stories
   count as one running story when their headlines share a name (a person,
   company or place, not a party, institution or US state) and their articles
   are alike. One scandal had taken five of an edition's 20 places.
+- The check for a login or error page repeated across an outlet reads each
+  outlet's last ten article texts once and keeps them, instead of loading ten
+  whole article bodies for every new article. The audit still reads the
+  database. A page edited elsewhere is seen within ten minutes.
 
 ### Fixed
 - A catch-up run after the scheduler restarts now wakes the Ollama machine
