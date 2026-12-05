@@ -30,8 +30,16 @@ class RecentPoolDbTests(unittest.TestCase):
         from news_fetcher import recent_pool
         recent_pool.reset()
         self.recent_pool = recent_pool
-        # Only the rows this test adds are removed afterwards, so a scratch
-        # database that holds anything else is left alone.
+        # The tests use small fixed ids. If a database already holds any of
+        # them it is not a scratch database, so skip instead of touching it.
+        from aggregator.models import Article, Story
+        ids = range(1, 10)
+        if Story.query.filter(Story.id.in_(ids)).count() or Article.query.filter(Article.id.in_(ids)).count():
+            db.session.remove()
+            self.ctx.pop()
+            self.skipTest("the test database already has stories or articles with ids 1-9")
+        # Only rows this test created (recorded after they are saved) are
+        # removed afterwards.
         self.story_ids, self.article_ids = set(), set()
 
     def tearDown(self):
@@ -50,14 +58,16 @@ class RecentPoolDbTests(unittest.TestCase):
         from aggregator import db
         from aggregator.models import Article, Story
         story = db.session.get(Story, story_id)
-        if story is None:
+        created_story = story is None
+        if created_story:
             story = Story(id=story_id, title=title, created_at=datetime.utcnow() - timedelta(days=age_days))
             db.session.add(story)
-        self.story_ids.add(story_id)
-        self.article_ids.add(article_id)
         db.session.add(Article(id=article_id, title=title, url=f"https://x.example/{article_id}",
                                story_id=story_id, embedding=_vec(seed), content="c"))
         db.session.commit()
+        if created_story:
+            self.story_ids.add(story_id)
+        self.article_ids.add(article_id)
 
     def load(self):
         from aggregator import db

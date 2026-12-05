@@ -255,10 +255,6 @@ class StoryGrouperTests(unittest.TestCase):
         self.assertIsNone(result)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TieBreakTests(unittest.TestCase):
     """Equally scored stories are ordered by story_priority (most articles,
     then most recent article, then newest story) in the plain list and the
@@ -310,3 +306,7 @@ class TieBreakTests(unittest.TestCase):
         top = self._story(3, "x", [datetime(2026, 5, 1)])
         ordered = order_overlap_candidates([(3, few), (3, many), (5, top)])
         self.assertEqual([(n, s.id) for n, s in ordered], [(5, 3), (3, 2), (3, 1)])
+
+
+if __name__ == "__main__":
+    unittest.main()
