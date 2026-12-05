@@ -30,13 +30,18 @@ class RecentPoolDbTests(unittest.TestCase):
         from news_fetcher import recent_pool
         recent_pool.reset()
         self.recent_pool = recent_pool
+        # Only the rows this test adds are removed afterwards, so a scratch
+        # database that holds anything else is left alone.
+        self.story_ids, self.article_ids = set(), set()
 
     def tearDown(self):
         from aggregator import db
         from aggregator.models import Article, Story
         db.session.rollback()
-        Article.query.delete()
-        Story.query.delete()
+        if self.article_ids:
+            Article.query.filter(Article.id.in_(self.article_ids)).delete(synchronize_session=False)
+        if self.story_ids:
+            Story.query.filter(Story.id.in_(self.story_ids)).delete(synchronize_session=False)
         db.session.commit()
         db.session.remove()
         self.ctx.pop()
@@ -48,6 +53,8 @@ class RecentPoolDbTests(unittest.TestCase):
         if story is None:
             story = Story(id=story_id, title=title, created_at=datetime.utcnow() - timedelta(days=age_days))
             db.session.add(story)
+        self.story_ids.add(story_id)
+        self.article_ids.add(article_id)
         db.session.add(Article(id=article_id, title=title, url=f"https://x.example/{article_id}",
                                story_id=story_id, embedding=_vec(seed), content="c"))
         db.session.commit()
@@ -100,3 +107,23 @@ class RecentPoolDbTests(unittest.TestCase):
         pool.finish()
         found, similarity = pool.best_embedding_match(_vec(9))
         self.assertLess(similarity, 0.5)
+
+
+    def test_tied_stories_are_ordered_by_article_count_then_latest_article(self):
+        from aggregator import db
+        from aggregator.models import Article
+        from news_fetcher.story_grouper import pick_by_priority
+        title = "Senate passes sweeping infrastructure spending bill Friday night"
+        self.add(1, title, 1, seed=1)
+        self.add(2, title, 2, seed=2)
+        self.add(2, title, 3, seed=3)
+        self.add(3, title, 4, seed=4)
+        now = datetime.utcnow()
+        for article_id, days in ((1, 0), (2, 5), (3, 6), (4, 1)):
+            db.session.get(Article, article_id).date = now - timedelta(days=days)
+        db.session.commit()
+        pool = self.load()
+        self.assertEqual(pool.article_stats(pool.get(2))[0], 2)
+        # Story 2 has the most articles; of 1 and 3 (one each) story 3's is newer.
+        self.assertEqual(pick_by_priority([pool.get(1), pool.get(2), pool.get(3)], pool).id, 2)
+        self.assertEqual(pick_by_priority([pool.get(3), pool.get(1)], pool).id, 1)

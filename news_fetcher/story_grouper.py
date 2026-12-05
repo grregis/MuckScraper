@@ -400,6 +400,50 @@ def _candidate_story_ids(stories, max_candidates=3):
     return ids
 
 
+
+def _timestamp(value):
+    return value.timestamp() if value is not None else 0.0
+
+
+def story_priority(story, pool=None):
+    """Sort key that settles ties between equally scored stories: the story
+    with the most articles first, then the one with the most recent article,
+    then the higher id, so the answer never depends on iteration order. Lower
+    sorts first."""
+    if pool is not None:
+        count, latest = pool.article_stats(story)
+    else:
+        articles = story.articles
+        count = len(articles)
+        latest = max((a.date for a in articles if a.date), default=None)
+    return (-count, -_timestamp(latest or getattr(story, "created_at", None)), -(story.id or 0))
+
+
+def pick_by_priority(stories, pool=None):
+    """The highest-priority story of `stories`, or None."""
+    if not stories:
+        return None
+    if len(stories) == 1:
+        return stories[0]
+    return min(stories, key=lambda story: story_priority(story, pool))
+
+
+def order_overlap_candidates(candidates, pool=None):
+    """(shared words, story) pairs, most shared words first; stories with the
+    same count are ordered by story_priority. The priority is looked up only
+    where there is a tie."""
+    by_shared = {}
+    for shared, story in candidates:
+        by_shared.setdefault(shared, []).append(story)
+    ordered = []
+    for shared in sorted(by_shared, reverse=True):
+        stories = by_shared[shared]
+        if len(stories) > 1:
+            stories = sorted(stories, key=lambda story: story_priority(story, pool))
+        ordered.extend((shared, story) for story in stories)
+    return ordered
+
+
 def find_matching_story_with_metadata(article_title, article_embedding, recent_stories, article_content=None, db=None, exclude_article_id=None, incumbent_story=None):
     """Find the best story match for an article.
 
@@ -440,8 +484,9 @@ def find_matching_story_with_metadata(article_title, article_embedding, recent_s
 
     # Title scan (Python): pure string ops, fast regardless of pool size.
     # Finds near-duplicate titles and keyword overlap candidates.
+    near_duplicates = []
     if pool is not None:
-        best_title_match, overlap_candidates = pool.title_matches(article_title, titles_are_near_duplicates)
+        near_duplicates, overlap_candidates = pool.title_matches(article_title, titles_are_near_duplicates)
     for story in (() if pool is not None else recent_stories):
         try:
             candidate_titles = [story.title]
@@ -449,18 +494,24 @@ def find_matching_story_with_metadata(article_title, article_embedding, recent_s
                 candidate_titles.append(story.headline)
 
             max_shared = 0
+            is_near_duplicate = False
             for candidate_title in candidate_titles:
                 shared = shared_title_tokens(article_title, candidate_title)
                 max_shared = max(max_shared, len(shared))
                 if titles_are_near_duplicates(article_title, candidate_title):
-                    best_title_match = story
+                    is_near_duplicate = True
                     break
-            if best_title_match:
-                break
-            if max_shared >= 3:
+            if is_near_duplicate:
+                near_duplicates.append(story)
+            elif max_shared >= 3:
                 overlap_candidates.append((max_shared, story))
         except ObjectDeletedError:
             continue
+
+    # Ties are settled by story_priority, not by the order the pool happens to
+    # be in, so the plain list and the pool decide alike.
+    best_title_match = pick_by_priority(near_duplicates, pool)
+    overlap_candidates = order_overlap_candidates(overlap_candidates, pool)
 
     if best_title_match:
         logger.info(f"  [Grouper] Matched to '{best_title_match.title}' via title overlap")
@@ -472,7 +523,6 @@ def find_matching_story_with_metadata(article_title, article_embedding, recent_s
         )
 
     if overlap_candidates and llm_client.is_configured(llm_client.TIER_FAST):
-        overlap_candidates.sort(key=lambda item: item[0], reverse=True)
         unique_candidates = []
         seen_story_ids = set()
         for _, story in overlap_candidates:

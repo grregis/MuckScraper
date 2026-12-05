@@ -38,9 +38,11 @@ All notable changes to MuckScraper are documented here.
   every one as a full object for each feed batch. Titles are indexed by word,
   and article embeddings are held in memory as one matrix, so the nearest
   article is a single dot product rather than a pgvector scan over every
-  stored vector for each new article. Grouping decisions are unchanged (same
-  title rules, same similarity); the grouping review still matches against
-  plain Story lists. The title cache is also larger than the week's titles, so
+  stored vector for each new article. Same title rules and same similarity;
+  stories that tie on the title check are now settled the same way in the pool
+  and in plain Story lists (most articles, then the most recent article, then
+  the newest story) instead of by load order. The grouping review still
+  matches against plain Story lists. The title cache is also larger than the week's titles, so
   a pass no longer misses it on every lookup.
 - Topics: an article keeps its own topics instead of inheriting its story's
   whole list, and a story's topics are the ones at least a quarter of its

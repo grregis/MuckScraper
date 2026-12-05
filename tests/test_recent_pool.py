@@ -26,22 +26,24 @@ def _title(rng, vocab, low=7, high=12):
 # -- recent-story pool: title scan -------------------------------------------
 
 def _reference_title_scan(article_title, stories):
-    """The loop find_matching_story_with_metadata ran over a list of stories."""
-    best_title_match, overlap = None, []
+    """The loop find_matching_story_with_metadata runs over a list of stories:
+    every near duplicate and every overlap candidate, in list order."""
+    near_duplicates, overlap = [], []
     for story in stories:
         titles = [story.title] + ([story.headline] if story.headline else [])
         max_shared = 0
+        is_near_duplicate = False
         for title in titles:
             shared = story_grouper.shared_title_tokens(article_title, title)
             max_shared = max(max_shared, len(shared))
             if story_grouper.titles_are_near_duplicates(article_title, title):
-                best_title_match = story
+                is_near_duplicate = True
                 break
-        if best_title_match:
-            break
-        if max_shared >= 3:
+        if is_near_duplicate:
+            near_duplicates.append(story)
+        elif max_shared >= 3:
             overlap.append((max_shared, story))
-    return best_title_match, overlap
+    return near_duplicates, overlap
 
 
 def _pool_of(stories):
@@ -64,9 +66,10 @@ def test_title_index_finds_what_the_scan_finds():
             article = ' '.join(base[:-1] + [rng.choice(vocab)])
         expected = _reference_title_scan(article, stories)
         got = pool.title_matches(article, story_grouper.titles_are_near_duplicates)
-        assert got[0] is expected[0]
-        assert [(n, s.id) for n, s in got[1]] == [(n, s.id) for n, s in expected[1]]
-        hits += expected[0] is not None or bool(expected[1])
+        # The pool visits stories in id order, the list in list order; compare as sets of ids.
+        assert sorted(s.id for s in got[0]) == sorted(s.id for s in expected[0])
+        assert sorted((n, s.id) for n, s in got[1]) == sorted((n, s.id) for n, s in expected[1])
+        hits += bool(expected[0]) or bool(expected[1])
     assert hits > 20  # the comparison was not vacuous
 
 
@@ -76,8 +79,8 @@ def test_pool_append_makes_a_new_story_matchable():
     assert new not in pool
     pool.append(new)
     assert new in pool
-    found, _ = pool.title_matches("Senate Passes Infrastructure Spending Bill Friday Night",
-                                  story_grouper.titles_are_near_duplicates)
+    (found,), _ = pool.title_matches("Senate Passes Infrastructure Spending Bill Friday Night",
+                                     story_grouper.titles_are_near_duplicates)
     assert found is new
 
 

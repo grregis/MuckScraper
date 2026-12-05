@@ -21,8 +21,12 @@ This keeps the same decisions with much less work:
   batch and fully re-read at most every FULL_SYNC_SECONDS, which also picks up
   articles moved between stories or deleted by the grouping review.
 
-Grouping decisions are unchanged: the same title rules over the same stories
-in the same order, and the same similarity (1 - cosine distance) per story.
+Grouping decisions are unchanged: the same title rules over the same stories,
+and the same similarity (1 - cosine distance) per story. Where several
+stories score the same on the title check, story_grouper.story_priority picks
+(most articles, then most recent article, then newest story) in both this pool
+and the plain list, so the answer no longer depends on the order stories were
+loaded in.
 `story_grouper.find_matching_story_with_metadata` still takes a plain list of
 Story objects, which it matches the slow way (grouping review, tests).
 """
@@ -245,9 +249,10 @@ class RecentStories:
     # -- matching ----------------------------------------------------------
     def title_matches(self, article_title, near_duplicate):
         """What the title scan of find_matching_story_with_metadata finds:
-        (story whose title nearly duplicates the article's or None, the
-        [(shared words, story)] overlap candidates), over the same stories in
-        the same order. `near_duplicate(a, b)` is titles_are_near_duplicates."""
+        ([stories whose title nearly duplicates the article's], the
+        [(shared words, story)] overlap candidates), over the same stories.
+        The caller settles ties between them with story_grouper.story_priority.
+        `near_duplicate(a, b)` is titles_are_near_duplicates."""
         tokens = self._normalize(article_title)
         counts_t, counts_h = defaultdict(int), defaultdict(int)
         for token in tokens:
@@ -258,21 +263,35 @@ class RecentStories:
         # Stories sharing fewer than three words are neither a near
         # duplicate (needs four) nor an overlap candidate.
         positions = sorted({p for p, c in counts_t.items() if c >= 3} | {p for p, c in counts_h.items() if c >= 3})
-        overlap = []
+        near_duplicates, overlap = [], []
         for pos in positions:
             story = self.get(self.ids[pos])
             titles = [story.title]
             if story.headline:
                 titles.append(story.headline)
             max_shared = 0
+            is_near_duplicate = False
             for candidate_title in titles:
                 shared = len(tokens & self._normalize(candidate_title))
                 max_shared = max(max_shared, shared)
                 if near_duplicate(article_title, candidate_title):
-                    return story, overlap
-            if max_shared >= 3:
+                    is_near_duplicate = True
+                    break
+            if is_near_duplicate:
+                near_duplicates.append(story)
+            elif max_shared >= 3:
                 overlap.append((max_shared, story))
-        return None, overlap
+        return near_duplicates, overlap
+
+    def article_stats(self, story):
+        """(article count, date of the latest article or None) of `story`,
+        read with one aggregate query instead of loading its articles."""
+        if self._db is None:
+            articles = story.articles
+            return len(articles), max((a.date for a in articles if a.date), default=None)
+        row = self._db.session.execute(self._db.text(
+            "SELECT COUNT(*), MAX(date) FROM articles WHERE story_id = :id"), {"id": story.id}).one()
+        return int(row[0]), row[1]
 
     def best_embedding_match(self, embedding, exclude_article_id=None):
         """(story, similarity) of the pool's most similar article, or
