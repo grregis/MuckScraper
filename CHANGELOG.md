@@ -63,6 +63,10 @@ All notable changes to MuckScraper are documented here.
   database. A page edited elsewhere is seen within ten minutes.
 
 ### Fixed
+- Read marks follow a merge: when the grouping review or the re-group pass
+  folds one story into another, each reader's Mark as read moves to the
+  surviving story instead of being deleted with the old one, so a story a
+  reader has read doesn't show up on their Headlines again.
 - A catch-up run after the scheduler restarts now wakes the Ollama machine
   first (Wake-on-LAN to `OLLAMA_MAC`, up to 5 minutes for the model to answer).
   Scheduled runs are woken by an outside job, but a catch-up run was not, so a
