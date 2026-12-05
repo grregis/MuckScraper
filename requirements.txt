@@ -12,6 +12,7 @@ chardet<6
 apscheduler
 playwright
 bleach
+nh3  # Rust HTML sanitiser, several times faster than bleach (aggregator/html_safety.py)
 readability-lxml
 pgvector==0.4.2  # 0.5.0 requires SQLAlchemy 2.x
 numpy
