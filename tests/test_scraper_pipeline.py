@@ -208,3 +208,48 @@ class ScraperPipelineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ParseOnceTests(unittest.TestCase):
+    PAGE = (
+        '<html><head><link rel="canonical" href="https://example.com/canon">'
+        '<script type="application/ld+json">{"@type": "NewsArticle", "headline": "H", '
+        '"author": {"@type": "Person", "name": "Jane Roe"}}</script></head>'
+        "<body><p>Hi</p></body></html>"
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        if IMPORT_ERROR is not None:
+            raise unittest.SkipTest(f"Project dependencies are not installed: {IMPORT_ERROR}")
+
+    def test_a_page_is_parsed_once_however_many_readers_ask(self):
+        html = self.PAGE
+        first = scraper._soup_of(html)
+        self.assertIs(scraper._soup_of(html), first)
+        self.assertIsNot(scraper._soup_of(html + " "), first)
+
+    def test_variant_links_and_byline_come_from_the_shared_parse(self):
+        from news_fetcher.bylines import author_from_html
+        html = self.PAGE
+        with patch.object(scraper.BeautifulSoup, "__init__", autospec=True,
+                          side_effect=scraper.BeautifulSoup.__init__) as parse:
+            scraper._parsed.entry = None
+            urls = scraper.build_variant_urls("https://example.com/story", html=html)
+            author = author_from_html(html, soup=scraper._soup_of(html))
+        self.assertIn("https://example.com/canon", urls)
+        self.assertEqual(author, "Jane Roe")
+        self.assertEqual(parse.call_count, 1)
+
+    def test_bs4_fallback_reuses_a_page_it_is_given(self):
+        body = "<article>" + "<p>" + "A long enough sentence for the fallback. " * 12 + "</p></article>"
+        with patch.object(scraper.requests, "get") as get:
+            content = scraper.extract_article_html_bs4("https://example.com/s", html="<html><body>" + body + "</body></html>")
+        get.assert_not_called()
+        self.assertIn("long enough sentence", content)
+
+    def test_the_parsed_page_is_released_after_a_scrape(self):
+        scraper._soup_of(self.PAGE)
+        with patch.object(scraper, "is_domain_blocked", return_value=True):
+            scraper.scrape_article("https://example.com/story")
+        self.assertIsNone(getattr(scraper._parsed, "entry", None))

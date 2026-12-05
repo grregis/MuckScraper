@@ -6,6 +6,10 @@ All notable changes to MuckScraper are documented here.
 
 ## [Unreleased]
 
+### Upgrading
+- **Run `./install.sh` between fetches.** It applies one migration, which only
+  adds the `read_items` table (Mark as read). Nothing you configured changes.
+
 ### Added
 - Mark as read, per reader. A signed-in reader can mark a story read from a
   Headlines card (Mark as read, with Undo for twelve seconds) or from the story
@@ -31,6 +35,11 @@ All notable changes to MuckScraper are documented here.
   turns them off.
 
 ### Changed
+- Page navigation is one rounded bar: Previous, the page numbers with the
+  current page as a filled circle, and Next. Gaps show an ellipsis that opens
+  a box to type a page number; phones get Previous, "6 of 120" and Next.
+  It replaces the separate First, Previous, page box, Next and Last buttons
+  on All Stories, Grouped Stories, Headlines, Op/Ed and Search.
 - Headlines can be written from titles with their publication dates
   (`{dated_titles}` in the headline prompt), and a headline that copies the
   prompt's own example wording is rejected. The default prompt is unchanged.
@@ -39,10 +48,19 @@ All notable changes to MuckScraper are documented here.
   articles share (small stories keep them all). Before, big stories collected
   every topic any article had and passed them on, so a story about a
   nationwide flight ground stop ended up under Sports.
+- Scraping parses each page once. The share-image, metadata, variant-link and
+  byline steps used to parse the same HTML separately with the pure-Python
+  parser; they now share one lxml parse, an article readability cannot read is
+  no longer downloaded and parsed a second time, and the parsed page is released
+  when the scrape ends. The scraped text is unchanged.
 - An edition carries at most two stories from one running story. Stories
   count as one running story when their headlines share a name (a person,
   company or place, not a party, institution or US state) and their articles
   are alike. One scandal had taken five of an edition's 20 places.
+- The check for a login or error page repeated across an outlet reads each
+  outlet's last ten article texts once and keeps them, instead of loading ten
+  whole article bodies for every new article. The audit still reads the
+  database. A page edited elsewhere is seen within ten minutes.
 - The copied-articles step skips stories whose articles were all checked
   after they were fetched, and keeps each article's text fingerprints between
   runs instead of reading every story's text again. A run with nothing new now
@@ -50,9 +68,22 @@ All notable changes to MuckScraper are documented here.
   the stories it checked.
 
 ### Fixed
+- A catch-up run after the scheduler restarts now wakes the Ollama machine
+  first (Wake-on-LAN to `OLLAMA_MAC`, up to 5 minutes for the model to answer).
+  Scheduled runs are woken by an outside job, but a catch-up run was not, so a
+  restart between runs while the machine slept stored a whole run's articles
+  with no embeddings or topics.
+- An edition no longer picks a story with no summary yet whose only readable
+  article is one the summary would leave out as off-topic (a misgrouped
+  article). One went out with no summary or report.
 - After a sign-in session timed out (OIDC `session_lifetime`), the sidebar's
   LLM status poll followed the login redirect and showed the LLM as offline.
   It now gets a 401 and the page reloads to the sign-in page.
+- The startup fetch no longer holds up the scheduler. It ran before the
+  scheduler started, so for the hour or more a run takes, nothing else ran: a
+  backfill requested from the admin page waited for the next restart's run to
+  end. It is now a job of its own, and pipeline runs still never overlap (a
+  scheduled hour that comes during a run is skipped).
 - An edition no longer drops a story as a "duplicate" of an unrelated one
   because two of their article titles look alike (a newsletter title covering
   two stories, or two events in one place); near-identical titles now also
