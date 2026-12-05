@@ -47,6 +47,10 @@ All notable changes to MuckScraper are documented here.
   count as one running story when their headlines share a name (a person,
   company or place, not a party, institution or US state) and their articles
   are alike. One scandal had taken five of an edition's 20 places.
+- The check for a login or error page repeated across an outlet reads each
+  outlet's last ten article texts once and keeps them, instead of loading ten
+  whole article bodies for every new article. The audit still reads the
+  database. A page edited elsewhere is seen within ten minutes.
 
 ### Fixed
 - After a sign-in session timed out (OIDC `session_lifetime`), the sidebar's
