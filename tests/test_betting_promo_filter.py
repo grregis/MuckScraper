@@ -22,3 +22,28 @@ def test_ordinary_outkick_and_sports_news_kept():
                   "https://www.outkick.com/sports/tony-romo-cbs") is None
     assert reason("New York sues Kalshi for alleged illegal gambling operation",
                   "https://www.espn.com/espn/story/_/id/123/new-york-sues-kalshi") is None
+
+
+def test_prediction_market_and_casino_filler_is_filtered():
+    for title in ("Kalshi odds: Who will win the 2028 nomination",
+                  "Polymarket traders give Fed cut 80% chance",
+                  "Trump approval odds on Kalshi hit new low",
+                  "Shutdown to last 3 weeks, according to Polymarket",
+                  "Prediction markets favor Mamdani",
+                  "DraftKings promo: Bet $5, get $200",
+                  "Best sweepstakes casinos for October",
+                  "Top 10 online casinos",
+                  "FanDuel sign-up offer"):
+        assert reason(title, "https://example.com/story") == "betting", title
+
+
+def test_reporting_about_gambling_companies_is_kept():
+    for title in ("Kalshi sues Nevada regulators",
+                  "CFTC approves Polymarket return to US",
+                  "Kalshi raises $1 billion at $11 billion valuation",
+                  "State senate passes online casino bill",
+                  "Prediction markets face new scrutiny from regulators",
+                  "DraftKings stock falls after earnings",
+                  "Top casino executive resigns",
+                  "Odds of a recession rise"):
+        assert reason(title, "https://example.com/story") is None, title
