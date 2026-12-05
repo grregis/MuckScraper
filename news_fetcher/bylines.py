@@ -123,15 +123,17 @@ def _join_names(names):
     return ", ".join(names[:-1]) + " and " + names[-1]
 
 
-def author_from_html(html, source_name=None):
+def author_from_html(html, source_name=None, soup=None):
     """The byline a publisher's page declares: JSON-LD article author, then
-    the author meta tags. None when the page names no person."""
+    the author meta tags. None when the page names no person. `soup` is the
+    page already parsed (news_fetcher/scraper.py parses each page once)."""
     if not html:
         return None
-    try:
-        soup = BeautifulSoup(html, "html.parser")
-    except Exception:
-        return None
+    if soup is None:
+        try:
+            soup = BeautifulSoup(html, "html.parser")
+        except Exception:
+            return None
 
     for script in soup.find_all("script", attrs={"type": "application/ld+json"}):
         try:
