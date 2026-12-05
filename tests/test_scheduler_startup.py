@@ -122,3 +122,46 @@ class OneRunAtATimeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WakeBeforeStartupRunTests(unittest.TestCase):
+    """2026-12-04: a catch-up run after a restart ran with the model box off."""
+
+    @classmethod
+    def setUpClass(cls):
+        if IMPORT_ERROR is not None:
+            raise unittest.SkipTest(f"Project dependencies are not installed: {IMPORT_ERROR}")
+
+    def _run(self, statuses, mac="aa:bb:cc:dd:ee:ff", wait=60):
+        sent, slept, now = [], [], [0.0]
+
+        def sleep(seconds):
+            slept.append(seconds)
+            now[0] += seconds
+
+        fake_wol = type("W", (), {"send_magic_packet": staticmethod(lambda m: sent.append(m))})
+        with patch.dict("os.environ", {"OLLAMA_MAC": mac}), \
+                patch.dict("sys.modules", {"wakeonlan": fake_wol}), \
+                patch.object(scheduler.llm_client, "check_llm_status", side_effect=statuses):
+            result = scheduler.wake_model_box_for_startup_run(wait_seconds=wait, sleep=sleep, clock=lambda: now[0])
+        return result, sent, slept
+
+    def test_box_already_up_sends_nothing(self):
+        result, sent, _ = self._run([True])
+        self.assertTrue(result)
+        self.assertEqual(sent, [])
+
+    def test_wakes_and_waits_until_the_model_answers(self):
+        result, sent, slept = self._run([False, False, False, True])
+        self.assertTrue(result)
+        self.assertEqual(len(sent), 3)
+        self.assertEqual(slept, [15, 15])
+
+    def test_gives_up_after_the_wait_and_lets_the_run_go(self):
+        result, sent, _ = self._run([False] * 50, wait=60)
+        self.assertFalse(result)
+        self.assertGreaterEqual(len(sent), 4)
+
+    def test_no_mac_configured_does_nothing(self):
+        with patch.dict("os.environ", {"OLLAMA_MAC": ""}):
+            self.assertIsNone(scheduler.wake_model_box_for_startup_run())

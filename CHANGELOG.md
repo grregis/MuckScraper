@@ -49,6 +49,11 @@ All notable changes to MuckScraper are documented here.
   are alike. One scandal had taken five of an edition's 20 places.
 
 ### Fixed
+- A catch-up run after the scheduler restarts now wakes the Ollama machine
+  first (Wake-on-LAN to `OLLAMA_MAC`, up to 5 minutes for the model to answer).
+  Scheduled runs are woken by an outside job, but a catch-up run was not, so a
+  restart between runs while the machine slept stored a whole run's articles
+  with no embeddings or topics.
 - An edition no longer picks a story with no summary yet whose only readable
   article is one the summary would leave out as off-topic (a misgrouped
   article). One went out with no summary or report.
