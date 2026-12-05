@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 import json
 import os
 import re
+import threading
 from aggregator import db
 from aggregator.article_signals import (
     bias_bucket_for_score, is_media_oped, is_off_section_oped, is_roundup_article,
@@ -161,43 +162,79 @@ def normalize_url(url):
         return url
 
 
+_TAG_TEXT = re.compile(r"<[^>]+>")
+_SPACES = re.compile(r"\s+")
+# outlet id -> (loaded at, [text of its last articles, newest first])
+_OUTLET_TEXTS = {}
+_OUTLET_TEXTS_LOCK = threading.Lock()
+OUTLET_TEXTS_TTL_SECONDS = 600
+OUTLET_TEXTS_KEPT = 10
+
+
+def _strip_to_text(html, max_chars=2000):
+    text = _SPACES.sub(" ", _TAG_TEXT.sub(" ", html)).strip()
+    return text[:max_chars]
+
+
+def _recent_outlet_texts(outlet_id):
+    """The first 2,000 characters of text of the outlet's last
+    OUTLET_TEXTS_KEPT articles with content, newest first. Read once per
+    outlet and then kept (ingestion adds what it stores), instead of loading
+    ten whole article bodies for every new article."""
+    now = datetime.utcnow()
+    with _OUTLET_TEXTS_LOCK:
+        cached = _OUTLET_TEXTS.get(outlet_id)
+        if cached and (now - cached[0]).total_seconds() < OUTLET_TEXTS_TTL_SECONDS:
+            return list(cached[1])
+    rows = (db.session.query(Article.content)
+            .filter(Article.outlet_id == outlet_id, Article.content != None, Article.content != "")  # noqa: E711
+            .order_by(Article.id.desc()).limit(OUTLET_TEXTS_KEPT).all())
+    texts = [_strip_to_text(content) for (content,) in rows if content]
+    with _OUTLET_TEXTS_LOCK:
+        _OUTLET_TEXTS[outlet_id] = (now, texts)
+    return list(texts)
+
+
+def note_outlet_article(outlet_id, content):
+    """An article was stored for `outlet_id`: it is among that outlet's
+    latest from now on."""
+    if not outlet_id or not content:
+        return
+    with _OUTLET_TEXTS_LOCK:
+        cached = _OUTLET_TEXTS.get(outlet_id)
+        if cached:
+            _OUTLET_TEXTS[outlet_id] = (cached[0], ([_strip_to_text(content)] + cached[1])[:OUTLET_TEXTS_KEPT])
+
+
 def detect_duplicate_outlet_content(content, outlet_id, exclude_article_id=None):
     """
     Check if scraped content is near-identical to other articles from the same outlet.
     This catches login/error pages that return the same HTML for every blocked request.
     Returns (is_duplicate: bool, reason: str or None).
+
+    Ingestion reads the outlet's recent texts from a small cache; the audit
+    (which passes `exclude_article_id` and has just edited articles) reads
+    the database.
     """
     if not content or not outlet_id:
         return False, None
 
-    from news_fetcher.scraper import sanitize_html
-    import re
-
-    def strip_to_text(html, max_chars=2000):
-        text = re.sub(r'<[^>]+>', ' ', html)
-        text = re.sub(r'\s+', ' ', text).strip()
-        return text[:max_chars]
-
-    clean_new = strip_to_text(content)
+    clean_new = _strip_to_text(content)
     if len(clean_new) < 100:
         return False, None
 
     from difflib import SequenceMatcher
 
-    recent = Article.query.filter(
-        Article.outlet_id == outlet_id,
-        Article.content != None,
-        Article.content != "",
-    )
     if exclude_article_id:
-        recent = recent.filter(Article.id != exclude_article_id)
-    recent = recent.order_by(Article.id.desc()).limit(10).all()
+        recent = (Article.query.filter(
+            Article.outlet_id == outlet_id, Article.content != None, Article.content != "",  # noqa: E711
+            Article.id != exclude_article_id).order_by(Article.id.desc()).limit(OUTLET_TEXTS_KEPT).all())
+        texts = [_strip_to_text(a.content) for a in recent if a.content]
+    else:
+        texts = _recent_outlet_texts(outlet_id)
 
     match_count = 0
-    for article in recent:
-        if not article.content:
-            continue
-        clean_existing = strip_to_text(article.content)
+    for clean_existing in texts:
         if len(clean_existing) < 100:
             continue
         ratio = SequenceMatcher(None, clean_new, clean_existing).ratio()
@@ -561,6 +598,7 @@ def store_articles(articles_data, topic_name, provider=None, assign_topic=None):
             story.headline_generated_at = None
                 
         metrics["stored"] += 1
+        note_outlet_article(outlet.id, final_content)
         metrics["scrape_statuses"][scrape_result.status] = (
             metrics["scrape_statuses"].get(scrape_result.status, 0) + 1
         )
