@@ -28,6 +28,11 @@
                 </div>
                 {%- endif %}
                 {%- if current_user.is_authenticated %}
+                <div class="topic-block {% if active_nav == 'read' %}active{% endif %}">
+                    <a href="{{ url_for('reading.recently_read') }}">
+                        <span class="full-text">Recently read</span>
+                    </a>
+                </div>
                 <div class="topic-block {% if active_nav == 'search' %}active{% endif %}">
                     <a href="{{ url_for('admin.search_page') }}">
                         <span class="full-text">Search</span>

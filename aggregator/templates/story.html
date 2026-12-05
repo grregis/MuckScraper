@@ -1,4 +1,5 @@
 {% extends '_app_page.html' %}
+{% from 'read_toggle.html' import read_toggle %}
 {% from 'story_analysis.html' import story_analysis %}
 {% from 'story_card_macros.html' import bias_tag with context %}
 {% from 'account_menu.html' import account_menu with context %}
@@ -18,6 +19,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon_180.png') }}">
     <title>{{ story.display_headline }} — MuckScraper</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/reads.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/oped_columns.css') }}">
     <style>
         :root {
@@ -228,7 +230,14 @@
 <div class="container">
 <div class="story-card">
         <div id="ai-task-status" style="display:none; margin-bottom:20px; padding:12px 14px; border-radius:12px; border:1px solid var(--border); background:rgba(0,0,0,0.03); color:var(--text-muted); font-size:13px;"></div>
-		    <h1>{{ story.display_headline }}</h1>
+        {% if current_user.is_authenticated %}
+        <div class="read-head">
+            <h1>{{ story.display_headline }}</h1>
+            {{ read_toggle('story', story.id, read_item) }}
+        </div>
+        {% else %}
+        <h1>{{ story.display_headline }}</h1>
+        {% endif %}
 
     <div style="font-size: 12px; font-weight: 600; color: var(--text-faint); margin-bottom: 32px; display: flex; align-items: center; gap: 12px;">
         <span>{{ story.articles|length }} SOURCES</span>
@@ -479,4 +488,5 @@
 </script>
 
 <script src="{{ url_for('static', filename='js/local_time.js') }}" data-timezone="{{ config['DISPLAY_TIMEZONE'] }}"></script>
+{% if current_user.is_authenticated %}<script src="{{ url_for('static', filename='js/reads.js') }}" data-read-url="{{ url_for('reading.toggle_read', kind='KIND', item_id=0) }}"></script>{% endif %}
 {% endblock %}

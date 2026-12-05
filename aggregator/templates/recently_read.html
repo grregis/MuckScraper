@@ -1,0 +1,147 @@
+{% extends '_app_page.html' %}
+{% from 'pagination.html' import pager %}
+{#- Everything the reader marked read (aggregator/reads.py), stories and
+    articles together, newest first. Mark unread takes a row off with Undo
+    (static/js/reads.js); a story comes back to Headlines. -#}
+{% from 'account_menu.html' import account_menu with context %}
+{% from 'icons.html' import icon, theme_toggle_label %}
+
+{% block head %}
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon_32.png') }}">
+    <link rel="icon" type="image/png" sizes="128x128" href="{{ url_for('static', filename='favicon_128.png') }}">
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='favicon_192.png') }}">
+    <link rel="icon" type="image/png" sizes="512x512" href="{{ url_for('static', filename='favicon_512.png') }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon_180.png') }}">
+    <title>Recently read — MuckScraper</title>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/reads.css') }}">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: var(--font-sans);
+            font-kerning: normal;
+            background: var(--bg);
+            color: var(--text);
+            -webkit-font-smoothing: antialiased;
+        }
+        .topbar {
+            background: var(--topbar-bg);
+            padding: 16px 40px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .topbar a { color: #89b4fa; text-decoration: none; font-size: 14px; font-weight: 600; }
+        .topbar-title { color: var(--topbar-text); font-size: 18px; font-weight: 800; }
+        .header-controls { display: flex; align-items: center; gap: 12px; }
+        .theme-toggle {
+            background: none;
+            border: 1px solid rgba(255,255,255,0.2);
+            color: var(--topbar-text);
+            padding: 6px 14px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .main { max-width: var(--width-list); margin: 0 auto; padding: 0 40px; }
+        .main-header { padding: 24px 0 8px; }
+        h1 { font-size: var(--fs-page-title); font-weight: 800; color: var(--accent-text); letter-spacing: -0.5px; margin-bottom: 4px; }
+        .subtitle { color: var(--text-muted); font-size: 14px; margin-bottom: 8px; }
+
+        .empty { text-align: center; padding: 80px 0; color: var(--text-faint); font-style: italic; }
+
+        @media (max-width: 900px) {
+            .main { padding: 0 20px; }
+        }
+        {% include 'sidebar_styles.html' %}
+    </style>
+{% endblock %}
+{% block topbar %}
+{% call feed_topbar() %}
+    <div>
+        <span class="topbar-title">MuckScraper</span>
+    </div>
+    <div class="header-controls">
+        <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()">{{ theme_toggle_label() }}</button>
+        {{ account_menu() }}
+    </div>
+{% endcall %}
+{% endblock %}
+{% block body %}
+<div class="main">
+    <div class="main-header">
+        <h1>Recently read</h1>
+        <div class="subtitle">Stories and articles you marked read, newest first. Read stories are hidden from Headlines; mark one unread to bring it back.</div>
+    </div>
+
+    <form class="rr-search" method="get" action="{{ url_for('reading.recently_read') }}" role="search">
+        <input type="search" name="q" value="{{ q }}" placeholder="Search what you've read" aria-label="Search what you've read">
+        <button type="submit" class="btn btn-muted">Search</button>
+        {% if q %}<a class="btn btn-muted" href="{{ url_for('reading.recently_read') }}">Clear</a>{% endif %}
+    </form>
+
+    {% if items %}
+    <ul class="rr-list">
+        {% for item in items %}
+        {%- set kind = 'story' if item.story_id else 'article' %}
+        {%- set target = item.story if item.story_id else item.article %}
+        <li class="rr-row" data-kind="{{ kind }}" data-id="{{ item.story_id or item.article_id }}">
+            <div class="rr-main">
+                {% if kind == 'story' %}
+                <a class="rr-title" href="{{ url_for('public.view_story', story_id=target.id) }}">{{ target.display_headline }}</a>
+                {% else %}
+                <a class="rr-title" href="{{ url_for('public.view_article', article_id=target.id) }}">{{ target.title }}</a>
+                {% endif %}
+                <div class="rr-meta">
+                    <span>{{ 'Story' if kind == 'story' else 'Article' }}</span>
+                    {% if kind == 'story' %}
+                    {%- set n = target.articles|length %}
+                    <span>{{ n }} article{{ 's' if n != 1 else '' }}</span>
+                    {% elif target.outlet %}
+                    <span>{{ target.outlet.name }}</span>
+                    {% endif %}
+                    <span>Read <span class="local-date" data-utc="{{ item.read_at.isoformat() }}Z">{{ item.read_at|short_datetime }}</span></span>
+                </div>
+            </div>
+            <button type="button" class="btn btn-muted rr-unmark" data-mark-unread title="{{ 'Brings it back to Headlines.' if kind == 'story' else 'Takes it off this list.' }}">{{ icon('undo') }} Mark unread</button>
+        </li>
+        {% endfor %}
+    </ul>
+    {% elif q %}
+    <div class="rr-empty">Nothing you've read matches “{{ q }}”.</div>
+    {% else %}
+    <div class="rr-empty">Nothing marked read yet. On Headlines, use Mark as read on a story.</div>
+    {% endif %}
+    {{ pager(page, total_pages) }}
+</div>
+{% endblock %}
+{% block scripts %}
+
+<script>
+    function applyTheme(theme) {
+        document.documentElement.setAttribute('data-theme', theme);
+    }
+
+    function toggleTheme() {
+        const current = document.documentElement.getAttribute('data-theme');
+        const next = current === 'dark' ? 'light' : 'dark';
+        localStorage.setItem('muckscraper-theme', next);
+        applyTheme(next);
+    }
+
+    const savedTheme = localStorage.getItem('muckscraper-theme') || 'light';
+    applyTheme(savedTheme);
+
+    {% include 'sidebar_script.html' %}
+</script>
+<script src="{{ url_for('static', filename='js/local_time.js') }}" data-timezone="{{ config['DISPLAY_TIMEZONE'] }}"></script>
+<script src="{{ url_for('static', filename='js/reads.js') }}" data-read-url="{{ url_for('reading.toggle_read', kind='KIND', item_id=0) }}"></script>
+{% endblock %}

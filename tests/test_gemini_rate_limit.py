@@ -183,3 +183,28 @@ def test_gemini_daily_quota_logged_resets_on_success(monkeypatch, caplog):
         assert llm_client._gemini_daily_quota_logged is True
         assert caplog.text.count("Gemini daily quota exhausted") == 2
 
+
+def test_gemini_client_and_generate_set_http_timeout(monkeypatch):
+    """Gemini client and generate_content must configure explicit HTTP timeouts in ms."""
+    mock_client = MagicMock()
+    mock_response = MagicMock()
+    mock_response.text = "Timed result"
+    mock_client.models.generate_content.return_value = mock_response
+    monkeypatch.setattr(llm_client, "_get_gemini_client", lambda: mock_client)
+
+    result = _generate_text_gemini("Test prompt", timeout=45)
+    assert result == "Timed result"
+    call_kwargs = mock_client.models.generate_content.call_args.kwargs
+    assert call_kwargs["config"].http_options.timeout == 45000
+
+    monkeypatch.undo()
+    monkeypatch.setattr(llm_client, "_gemini_client", None)
+    monkeypatch.setattr(llm_client, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(llm_client, "GEMINI_DEFAULT_TIMEOUT_SECONDS", 60)
+    with patch("google.genai.Client") as mock_genai_client:
+        llm_client._get_gemini_client()
+        init_kwargs = mock_genai_client.call_args.kwargs
+        assert init_kwargs["http_options"].timeout == 60000
+    llm_client._gemini_client = None
+
+

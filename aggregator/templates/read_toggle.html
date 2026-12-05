@@ -1,0 +1,19 @@
+{#- The read toggle for the story and article pages, beside the title. Empty
+    while unread, filled once read. Signed-in readers only; static/js/reads.js
+    flips it. Styles: static/css/reads.css .read-toggle.
+
+        {% from 'read_toggle.html' import read_toggle %}
+        {{ read_toggle('story', story.id, read_item) }}
+-#}
+{% from 'icons.html' import icon %}
+{%- macro read_toggle(kind, item_id, read_item) -%}
+{%- set read_title = 'Click to mark it unread' ~ (' and bring it back to Headlines.' if kind == 'story' else '.') -%}
+{%- set unread_title = ('Hides this story from Headlines. ' if kind == 'story' else '') ~ 'It is listed under Recently read.' -%}
+<button type="button" class="read-toggle{{ ' is-read' if read_item }}" data-kind="{{ kind }}" data-id="{{ item_id }}"
+        aria-pressed="{{ 'true' if read_item else 'false' }}"
+        data-read-label="Read" data-unread-label="Mark as read"
+        data-read-title="{{ read_title }}" data-unread-title="{{ unread_title }}"
+        title="{{ read_title if read_item else unread_title }}">
+    {{- icon('glasses') }} <span class="read-label">{{ 'Read' if read_item else 'Mark as read' }}</span>
+</button>
+{%- endmacro -%}
