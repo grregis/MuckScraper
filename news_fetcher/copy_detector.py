@@ -179,7 +179,11 @@ def mark_recent_copies(hours=LOOKBACK_HOURS):
     """Pipeline step: check every story with an article fetched in the last
     `hours` that has articles from two or more outlets, and has gained one
     since its last check (a story whose articles were all checked after they
-    were fetched has nothing new to find). Idempotent."""
+    were fetched has nothing new to find). Idempotent.
+
+    An article that the grouping review moves into a story keeps its old
+    copy_checked_at, so that story is not checked again until it gains a new
+    article. That is deliberate: the move alone is not worth a recheck."""
     from aggregator.models import Story, db
 
     since = datetime.utcnow() - timedelta(hours=hours)

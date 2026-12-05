@@ -115,7 +115,8 @@ class HashedShingleTests(unittest.TestCase):
 class MarkRecentCopiesTests(unittest.TestCase):
     """mark_recent_copies against the scratch Postgres database (bool_or is Postgres-only).
 
-    Nothing is dropped: the test cleans up the rows it adds.
+    Nothing else is touched: tearDown deletes only the rows the test added
+    (tracked by id), so a database that holds real data survives a run.
     """
 
     def setUp(self):
@@ -126,14 +127,19 @@ class MarkRecentCopiesTests(unittest.TestCase):
         self.ctx = self.app.app_context()
         self.ctx.push()
         db.create_all()
+        self.added = {"articles": [], "stories": [], "outlets": []}
+
+    def track(self, kind, *rows):
+        """Remember rows (flushed, so they have ids) for tearDown."""
+        self.added[kind].extend(row.id for row in rows)
 
     def tearDown(self):
         from aggregator import db
         from aggregator.models import Article, Outlet, Story
         db.session.rollback()
-        Article.query.delete()
-        Story.query.delete()
-        Outlet.query.delete()
+        for model, kind in ((Article, "articles"), (Story, "stories"), (Outlet, "outlets")):
+            if self.added[kind]:
+                model.query.filter(model.id.in_(self.added[kind])).delete(synchronize_session=False)
         db.session.commit()
         db.session.remove()
         self.ctx.pop()
@@ -147,11 +153,16 @@ class MarkRecentCopiesTests(unittest.TestCase):
         outlets = [Outlet(name=n, url=f"https://{n}.example", description="x") for n in ("npr", "cbs")]
         db.session.add_all(outlets)
         db.session.flush()
+        self.track("stories", story)
+        self.track("outlets", *outlets)
         now = datetime.utcnow()
         for i, outlet in enumerate(outlets):
-            db.session.add(Article(title=f"a{i}", url=f"https://x.example/{i}", content="<p>" + BASE + "</p>",
-                                   story_id=story.id, outlet_id=outlet.id, source=outlet.name,
-                                   date=now - timedelta(hours=i), fetched_at=now))
+            article = Article(title=f"a{i}", url=f"https://x.example/{i}", content="<p>" + BASE + "</p>",
+                              story_id=story.id, outlet_id=outlet.id, source=outlet.name,
+                              date=now - timedelta(hours=i), fetched_at=now)
+            db.session.add(article)
+            db.session.flush()
+            self.track("articles", article)
         db.session.commit()
         first = mark_recent_copies()
         self.assertEqual((first["stories_checked"], first["copies"], first["newly_marked"]), (1, 1, 1))
@@ -163,7 +174,11 @@ class MarkRecentCopiesTests(unittest.TestCase):
         third = Outlet(name="abc", url="https://abc.example", description="x")
         db.session.add(third)
         db.session.flush()
-        db.session.add(Article(title="a2", url="https://x.example/2", content="<p>" + BASE + " More.</p>",
-                               story_id=story.id, outlet_id=third.id, source="abc", date=now, fetched_at=now))
+        self.track("outlets", third)
+        newest = Article(title="a2", url="https://x.example/2", content="<p>" + BASE + " More.</p>",
+                         story_id=story.id, outlet_id=third.id, source="abc", date=now, fetched_at=now)
+        db.session.add(newest)
+        db.session.flush()
+        self.track("articles", newest)
         db.session.commit()
         self.assertEqual(mark_recent_copies()["stories_checked"], 1)
