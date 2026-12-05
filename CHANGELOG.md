@@ -35,6 +35,12 @@ All notable changes to MuckScraper are documented here.
   turns them off.
 
 ### Changed
+- Article HTML is cleaned with `nh3` (a Rust library) instead of `bleach`,
+  several times faster. It runs on every scrape and again whenever the web
+  app shows an article. The allowed tags, attributes and links are the same,
+  and a stripped tag still keeps its text. On badly nested HTML the two parse
+  slightly differently, and entities such as `&copy;` are written as the
+  character. `bleach` stays installed as a fallback and for the feeds.
 - Headlines can be written from titles with their publication dates
   (`{dated_titles}` in the headline prompt), and a headline that copies the
   prompt's own example wording is rejected. The default prompt is unchanged.
