@@ -425,6 +425,20 @@ def _story_summary_excerpt_limits(content_lengths, budget=STORY_SUMMARY_CONTENT_
     return limits
 
 
+def story_has_readable_prompt_text(story):
+    """True when the articles summarize_story() would write from include one
+    with readable text. Edition selection asks this rather than "any article
+    is readable": a story whose only readable article is a misgrouped outlier
+    passed that check and was published with no summary (103110, 2026-12-02,
+    seven blocked market wraps plus an unrelated Google piece)."""
+    if len(story.articles) < 2:
+        articles = list(story.articles)
+    else:
+        articles, _brief, _excluded = split_full_and_brief(
+            story, STORY_SUMMARY_MAX_FULL, STORY_SUMMARY_MAX_FULL)
+    return any(len(strip_html(a.content or "").strip()) >= 200 for a in articles)
+
+
 @observe()
 def summarize_story(story):
     """

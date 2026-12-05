@@ -559,7 +559,7 @@ def publish_edition():
             )
             continue
 
-        from news_fetcher.summarizer import strip_html
+        from news_fetcher.summarizer import strip_html, story_has_readable_prompt_text
         has_readable_content = any(
             len(strip_html(a.content or "").strip()) >= 200 for a in story.articles
         )
@@ -567,6 +567,16 @@ def publish_edition():
             logger.warning(
                 "[Edition] Skipping story %s — no article has readable content (%s article(s)).",
                 story.id, len(story.articles),
+            )
+            continue
+        # A story with no text yet will only get one if the articles its
+        # summary is written from are readable (103110 went out empty: its one
+        # readable article was a misgrouped outlier the summary leaves out).
+        # A story that already has its text keeps it, so it isn't affected.
+        if not story.summary and not story_has_readable_prompt_text(story):
+            logger.warning(
+                "[Edition] Skipping story %s — no summary yet and its readable article(s) "
+                "are outliers the summary would leave out.", story.id,
             )
             continue
 
