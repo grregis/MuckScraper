@@ -26,6 +26,7 @@ def test_ordinary_outkick_and_sports_news_kept():
 
 def test_prediction_market_and_casino_filler_is_filtered():
     for title in ("Kalshi odds: Who will win the 2028 nomination",
+                  "Kalshi traders see high odds that more than 5,100 data centers will open",
                   "Polymarket traders give Fed cut 80% chance",
                   "Trump approval odds on Kalshi hit new low",
                   "Shutdown to last 3 weeks, according to Polymarket",
@@ -45,5 +46,15 @@ def test_reporting_about_gambling_companies_is_kept():
                   "Prediction markets face new scrutiny from regulators",
                   "DraftKings stock falls after earnings",
                   "Top casino executive resigns",
-                  "Odds of a recession rise"):
+                  "Odds of a recession rise",
+                  # Titles modelled on the ones grregis found the earlier patterns dropping (reporting,
+                  # not filler): the brand followed by users, traders or predict.
+                  "Hackers Swipe Millions From Polymarket Users in a Phishing Campaign",
+                  "Hackers Steal About $2.7 Million From Polymarket Traders",
+                  "Some Polymarket user funds stolen after account compromise",
+                  "Donald Trump Jr. exits advisory role at Kalshi prediction market",
+                  "Kalshi Users Under 21 Lost $8.9 Million in NYC, Probe Finds",
+                  "Most Polymarket users lost money betting on the U.S. midterms",
+                  "How well did Kalshi predict the midterms?",
+                  "Kalshi predicts a bigger volume year, its CEO says"):
         assert reason(title, "https://example.com/story") is None, title

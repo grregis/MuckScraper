@@ -41,7 +41,7 @@ All notable changes to MuckScraper are documented here.
   It replaces the separate First, Previous, page box, Next and Last buttons
   on All Stories, Grouped Stories, Headlines, Op/Ed and Search.
 - The low-value filter also drops prediction-market and gambling filler
-  ("Kalshi odds for the Fed", "Polymarket traders say", sportsbook promos,
+  ("Kalshi odds for the Fed", "Polymarket odds for the Fed", sportsbook promos,
   "best sweepstakes casinos" roundups). It matches phrases, not brand names,
   so news about those companies still gets through.
 - Headlines can be written from titles with their publication dates
