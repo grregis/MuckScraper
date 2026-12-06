@@ -248,7 +248,7 @@ def detect_duplicate_outlet_content(content, outlet_id, exclude_article_id=None)
     return False, None
 
 
-def save_opinion_piece(title, url, source_name, published_at, content, image_url, seen_urls):
+def save_opinion_piece(title, url, source_name, published_at, content, image_url, seen_urls, author=None):
     """Add an op-ed/editorial to `opinion_pieces` (committed with the batch).
 
     Deliberately cheap: no scraping, embedding or LLM call, and an unknown
@@ -272,6 +272,7 @@ def save_opinion_piece(title, url, source_name, published_at, content, image_url
             title=title,
             url=url,
             source=source_name,
+            author=clean_byline(author, source_name),
             outlet_id=outlet.id if outlet else None,
             bias_score=outlet.bias_score if outlet else None,
             date=published_at,
@@ -336,7 +337,8 @@ def store_opinion_feed(articles_data):
             continue
         source_name = source_name_from_url(raw_url) or normalize_source_name(article.get("source_name", "Unknown"))
         if save_opinion_piece(title, url, source_name, article.get("published_at") or datetime.utcnow(),
-                              article.get("content") or "", article.get("image_url"), seen_urls):
+                              article.get("content") or "", article.get("image_url"), seen_urls,
+                              author=article.get("author")):
             metrics["saved"] += 1
         else:
             skip("not_saved")  # already stored, or the save failed (logged)
@@ -415,7 +417,8 @@ def store_articles(articles_data, topic_name, provider=None, assign_topic=None):
             # Still refused as news (and counted as skipped), but kept in the
             # separate Op/Ed table unless a title block applies.
             if not any(kw in title.lower() for kw in blocked_title_keywords):
-                save_opinion_piece(title, url, source_name, published_at, content, image_url, opinion_urls_seen)
+                save_opinion_piece(title, url, source_name, published_at, content, image_url, opinion_urls_seen,
+                                   author=article.get("author"))
         if low_value_reason:
             logger.debug(f"Skipping low-value article ({low_value_reason}): {title} [{url}]")
             metrics["skipped"][low_value_reason if low_value_reason in metrics["skipped"] else "low_value_url"] += 1

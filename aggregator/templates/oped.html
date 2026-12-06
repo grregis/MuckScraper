@@ -245,6 +245,7 @@
                             <p class="oped-excerpt">{{ excerpts[piece.id] }}</p>
                         {% endif %}
                         <div class="oped-meta">
+                            {% if piece.author %}<span class="meta-item oped-byline">{{ piece.author }}</span>{% endif %}
                             <span class="outlet-name">{{ piece.outlet.name if piece.outlet else piece.source }}</span>
                             {{ bias_tag(piece.bias_score) }}
                             {% if piece.date %}

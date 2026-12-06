@@ -213,6 +213,7 @@
         <div class="article-meta">
             <span class="opinion-chip">Opinion</span>
             <span class="outlet-name">{{ outlet_name }}</span>
+            {% if piece.author %}<span class="article-date article-byline">By {{ piece.author }}</span>{% endif %}
             {% if piece.date %}
             <span class="article-date local-date" data-utc="{{ piece.date.isoformat() }}Z">{{ piece.date.strftime('%B %d, %Y') }}</span>
             {% endif %}

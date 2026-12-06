@@ -7,10 +7,18 @@ All notable changes to MuckScraper are documented here.
 ## [Unreleased]
 
 ### Upgrading
-- **Run `./install.sh` between fetches.** It applies one migration, which only
-  adds the `read_items` table (Mark as read). Nothing you configured changes.
+- **Run `./install.sh` between fetches.** It applies two migrations, which only
+  add the `read_items` table (Mark as read) and an `author` column on Op/Ed
+  pieces. Nothing you configured changes.
 
 ### Added
+- Bylines are shown: on the article page ("By ..."), beside each source on a
+  story page, and on Op/Ed pieces, which now keep their columnist's name from
+  the feed (or from the page when the feed has none). Bylines read better:
+  wire credits and job titles after a name are dropped ("ROB GILLIES
+  Associated Press" is "Rob Gillies", "Sam Jones Madrid correspondent" is
+  "Sam Jones"), agencies and user names are not taken for a person, and a long
+  list of names ends "and others".
 - Mark as read, per reader. A signed-in reader can mark a story read from a
   Headlines card (Mark as read, with Undo for twelve seconds) or from the story
   or article page. Read stories drop out of that reader's Headlines, with a

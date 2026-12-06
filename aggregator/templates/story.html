@@ -333,7 +333,7 @@
 	            {% for article in story.display_articles %}
 	                <div class="article-item">
 	                    <div class="article-meta">
-                        <span>{{ article.outlet.name }}</span>
+                        <span>{{ article.outlet.name }}{% if article.author %} · {{ article.author }}{% endif %}</span>
                         {{ bias_tag(article.outlet.bias_score if article.outlet else none, unrated=false) }}
 	                        <span class="local-date" data-utc="{{ article.date.isoformat() }}Z">{{ article.date.strftime('%b %d, %Y') }}</span>
 	                    </div>

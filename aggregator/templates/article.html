@@ -369,6 +369,7 @@
 
         <div class="article-meta">
             <span class="outlet-name">{{ article.outlet.name }}</span>
+            {% if article.author %}<span class="article-date article-byline">By {{ article.author }}</span>{% endif %}
             <span class="article-date local-date" data-utc="{{ article.date.isoformat() }}Z">{{ article.date.strftime('%B %d, %Y') }}</span>
             {% if article.last_updated and article.last_updated != article.date %}
                 <span style="color:var(--text-faint); font-size:12px;">•</span>

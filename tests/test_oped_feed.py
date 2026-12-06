@@ -16,11 +16,11 @@ class StoreOpinionFeedTests(unittest.TestCase):
     def run_feed(self, entries, blocks=([], [])):
         saved = []
 
-        def fake_save(title, url, source_name, published_at, content, image_url, seen):
+        def fake_save(title, url, source_name, published_at, content, image_url, seen, author=None):
             if url in seen:
                 return False
             seen.add(url)
-            saved.append((title, url, source_name))
+            saved.append((title, url, source_name, author))
             return True
 
         with mock.patch.object(ingestion, "get_ingestion_blocks", return_value=blocks), \
@@ -98,3 +98,33 @@ class OpEdDomainOverrideTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OpinionAuthorTests(unittest.TestCase):
+    """2026-12-06: Op/Ed pieces keep the columnist's byline from the feed."""
+
+    def test_feed_author_reaches_the_save(self):
+        e = entry("Why the filibuster has to go", "https://www.nytimes.com/2026/12/05/opinion/filibuster.html",
+                  "New York Times")
+        e["author"] = "Jamelle Bouie"
+        _, saved = StoreOpinionFeedTests.run_feed(StoreOpinionFeedTests(), [e])
+        self.assertEqual(saved[0][3], "Jamelle Bouie")
+
+    def test_saved_piece_has_a_cleaned_byline(self):
+        import os
+        from datetime import datetime
+        from aggregator import create_app, db
+        from aggregator.models import OpinionPiece
+        with mock.patch.dict(os.environ, {"DATABASE_URL": "sqlite://", "SECRET_KEY": "oped-author"}):
+            app = create_app()
+        with app.app_context():
+            db.create_all()
+            ok = ingestion.save_opinion_piece("A column", "https://example.com/opinion/a", "Example",
+                                              datetime(2026, 12, 5), "<p>x</p>", None, set(),
+                                              author="By MEGAN MCARDLE")
+            db.session.commit()
+            self.assertTrue(ok)
+            self.assertEqual(OpinionPiece.query.one().author, "Megan McArdle")
+            db.session.remove()
+            db.drop_all()
+
