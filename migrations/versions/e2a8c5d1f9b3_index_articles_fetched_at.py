@@ -1,7 +1,7 @@
 """Index articles.fetched_at.
 
 Revision ID: e2a8c5d1f9b3
-Revises: c3a8e5d1b7f4
+Revises: f2c4a6e8b1d3
 Create Date: 2026-11-30
 
 The quality report, copy detector, opinion linker, headline generator, edition
@@ -11,7 +11,7 @@ some time, which scanned the whole table on every call.
 from alembic import op
 
 revision = 'e2a8c5d1f9b3'
-down_revision = 'c3a8e5d1b7f4'
+down_revision = 'f2c4a6e8b1d3'
 branch_labels = None
 depends_on = None
 

@@ -7,10 +7,18 @@ All notable changes to MuckScraper are documented here.
 ## [Unreleased]
 
 ### Upgrading
-- **Run `./install.sh` between fetches.** It applies one migration, which only
-  adds the `read_items` table (Mark as read). Nothing you configured changes.
+- **Run `./install.sh` between fetches.** It applies two migrations, which only
+  add the `read_items` table (Mark as read) and an `author` column on Op/Ed
+  pieces. Nothing you configured changes.
 
 ### Added
+- Bylines are shown: on the article page ("By ..."), beside each source on a
+  story page, and on Op/Ed pieces, which now keep their columnist's name from
+  the feed (or from the page when the feed has none). Bylines read better:
+  wire credits and job titles after a name are dropped ("ROB GILLIES
+  Associated Press" is "Rob Gillies", "Sam Jones Madrid correspondent" is
+  "Sam Jones"), agencies and user names are not taken for a person, and a long
+  list of names ends "and others".
 - Mark as read, per reader. A signed-in reader can mark a story read from a
   Headlines card (Mark as read, with Undo for twelve seconds) or from the story
   or article page. Read stories drop out of that reader's Headlines, with a
@@ -40,9 +48,29 @@ All notable changes to MuckScraper are documented here.
   a box to type a page number; phones get Previous, "6 of 120" and Next.
   It replaces the separate First, Previous, page box, Next and Last buttons
   on All Stories, Grouped Stories, Headlines, Op/Ed and Search.
+- Article HTML is cleaned with `nh3` (a Rust library) instead of `bleach`,
+  several times faster. It runs on every scrape and again whenever the web
+  app shows an article. The allowed tags, attributes and links are the same,
+  and a stripped tag still keeps its text. On badly nested HTML the two parse
+  slightly differently, and entities such as `&copy;` are written as the
+  character. `bleach` stays installed as a fallback and for the feeds.
+- The low-value filter also drops prediction-market and gambling filler
+  ("Kalshi odds for the Fed", "Polymarket odds for the Fed", sportsbook promos,
+  "best sweepstakes casinos" roundups). It matches phrases, not brand names,
+  so news about those companies still gets through.
 - Headlines can be written from titles with their publication dates
   (`{dated_titles}` in the headline prompt), and a headline that copies the
   prompt's own example wording is rejected. The default prompt is unchanged.
+- Story grouping keeps the week's stories as a light pool instead of loading
+  every one as a full object for each feed batch. Titles are indexed by word,
+  and article embeddings are held in memory as one matrix, so the nearest
+  article is a single dot product rather than a pgvector scan over every
+  stored vector for each new article. Same title rules and same similarity;
+  stories that tie on the title check are now settled the same way in the pool
+  and in plain Story lists (most articles, then the most recent article, then
+  the newest story) instead of by load order. The grouping review still
+  matches against plain Story lists. The title cache is also larger than the week's titles, so
+  a pass no longer misses it on every lookup.
 - Topics: an article keeps its own topics instead of inheriting its story's
   whole list, and a story's topics are the ones at least a quarter of its
   articles share (small stories keep them all). Before, big stories collected
@@ -61,12 +89,21 @@ All notable changes to MuckScraper are documented here.
   outlet's last ten article texts once and keeps them, instead of loading ten
   whole article bodies for every new article. The audit still reads the
   database. A page edited elsewhere is seen within ten minutes.
+- The copied-articles step skips stories whose articles were all checked
+  after they were fetched, and keeps each article's text fingerprints between
+  runs instead of reading every story's text again. A run with nothing new now
+  finds nothing to do; the marks it sets are unchanged. Its metrics count only
+  the stories it checked.
 - `articles.fetched_at` is indexed. The quality report, copy detector,
   opinion linker, headline generator and scrape blocklist page all select
   articles fetched since some time and scanned the whole table to do it.
   Run `./install.sh` to apply the migration.
 
 ### Fixed
+- Read marks follow a merge: when the grouping review or the re-group pass
+  folds one story into another, each reader's Mark as read moves to the
+  surviving story instead of being deleted with the old one, so a story a
+  reader has read doesn't show up on their Headlines again.
 - A catch-up run after the scheduler restarts now wakes the Ollama machine
   first (Wake-on-LAN to `OLLAMA_MAC`, up to 5 minutes for the model to answer).
   Scheduled runs are woken by an outside job, but a catch-up run was not, so a
@@ -83,6 +120,13 @@ All notable changes to MuckScraper are documented here.
   backfill requested from the admin page waited for the next restart's run to
   end. It is now a job of its own, and pipeline runs still never overlap (a
   scheduled hour that comes during a run is skipped).
+- Pages settle at first paint. The saved theme was applied by a script at the
+  end of each page, so a dark-theme reader saw a light page flip to dark; the
+  theme script now loads in `<head>` on Headlines, All Stories, the story,
+  article, Op/Ed and editions pages and the login page. It also sets
+  `html[data-sidebar]` from the saved menu state, which `feed_header.css`
+  already expected, so a collapsed sidebar starts collapsed and the centred
+  search no longer slides over once the page's script runs.
 - An edition no longer drops a story as a "duplicate" of an unrelated one
   because two of their article titles look alike (a newsletter title covering
   two stories, or two events in one place); near-identical titles now also

@@ -24,6 +24,7 @@ _ROLE_SUFFIX_RE = re.compile(
 _TRAILING_OUTLETS = {
     "ap", "associated press", "the associated press", "reuters", "afp",
     "agence france-presse", "bloomberg", "cnn", "bbc", "bbc news", "upi",
+    "australian associated press", "aap", "pa", "press association", "pa media",
 }
 
 # Bylines that name no person.
@@ -32,6 +33,67 @@ _NOT_A_PERSON = {
     "editors", "the editors", "news desk", "newsroom", "web staff", "wire",
     "wire service", "wire reports", "unknown", "none", "null", "author",
 }
+
+
+# A job title after a name with no comma ("Sam Jones Madrid correspondent",
+# "MATTHEW LEE AP diplomatic writer", the Guardian and AP wire forms).
+_ROLE_WORDS = r"(?:contributor|correspondent|reporter|writer|editor|columnist|producer|analyst|critic)s?"
+_TRAILING_ROLE_RE = re.compile(r"\s+(?:\S+\s+){0,4}?" + _ROLE_WORDS + r"$", re.I)
+_TRAILING_WIRE_RE = re.compile(r"\s+(?:the\s+)?(?:associated\s+press|ap)(?:\s+[\w-]+){0,3}$", re.I)
+_NAME_PARTICLES = {"de", "da", "del", "della", "der", "di", "du", "la", "le", "van", "von", "bin", "al", "el", "st."}
+_LIST_SPLIT_RE = re.compile(r"\s*,\s*(?:and\s+)?|\s+and\s+")
+MAX_NAMES = 3
+
+
+def _person_name(segment):
+    """One name from a byline segment, without a trailing wire credit or job
+    title, in normal case; None when nothing person-like is left."""
+    seg = segment.strip(" ,")
+    if seg.lower() in _TRAILING_OUTLETS | {"the associated press"}:
+        return None
+    if re.fullmatch(r"[^a-z\s]{2,}", seg):          # TODAY, CFP®, KTLA: a credit, not a name
+        return None
+    seg = _TRAILING_WIRE_RE.sub("", seg)
+    if re.search(_ROLE_WORDS + r"$", seg, re.I):
+        words = seg.split()
+        if re.fullmatch(r"(?:staff|guardian staff|our)\s+" + _ROLE_WORDS, seg, re.I) or len(words) <= 1:
+            return None
+        if any(w.lower() in _NAME_PARTICLES or re.fullmatch(r"[A-Z]\.", w) for w in words):
+            # "Mary Ann de la Cruz political reporter": drop the lowercase tail only.
+            while len(words) > 2 and words[-1].islower():
+                words.pop()
+            seg = " ".join(words)
+        else:
+            # The Guardian's "Sam Jones Madrid correspondent": a first and last name.
+            seg = " ".join(words[:2])
+    if seg.isupper() and len(seg) > 3:
+        seg = " ".join(_title_word(w) for w in seg.split())
+    return seg.strip(" ,") or None
+
+
+def _title_word(word):
+    """JOE -> Joe, O'CARROLL -> O'Carroll, MCDONALD -> McDonald, JEAN-PAUL -> Jean-Paul."""
+    out = "-".join(part[:1] + part[1:].lower() for part in word.split("-"))
+    out = re.sub(r"(['’])([a-z])", lambda m: m.group(1) + m.group(2).upper(), out)
+    return re.sub(r"^Mc([a-z])", lambda m: "Mc" + m.group(1).upper(), out)
+
+
+def _tidy_names(text):
+    """Apply _person_name to each name in a list and keep up to MAX_NAMES.
+    A byline that needs neither is returned as it was, so "Jane Doe, CFP"
+    or "Kurt Knutsson, CyberGuy Report" keep their own punctuation."""
+    if re.fullmatch(r"[A-Z]{2,6}", text):          # IANS, SWNS, KTLA: agencies
+        return None
+    parts = [p for p in _LIST_SPLIT_RE.split(text) if p.strip()]
+    names = [_person_name(p) for p in parts]
+    if names == [p.strip(" ,") for p in parts] and len(parts) <= MAX_NAMES:
+        return text
+    names = list(dict.fromkeys(n for n in names if n))
+    if not names:
+        return None
+    if len(names) > MAX_NAMES:
+        return ", ".join(names[:MAX_NAMES - 1]) + " and others"
+    return _join_names(names)
 
 
 def clean_byline(raw, source_name=None, outlet_names=()):
@@ -79,6 +141,12 @@ def clean_byline(raw, source_name=None, outlet_names=()):
             or re.search(r"\bstaff(?:\s+(?:writers?|reports?))?$", lowered)):
         return None
     if len(text) > MAX_BYLINE_CHARS:
+        return None
+    # A bare user name ("rrobinson") is not a byline.
+    if " " not in text and text.islower():
+        return None
+    text = _tidy_names(text)
+    if not text or text.lower() in _NOT_A_PERSON or text.lower() in outlet_names:
         return None
     return text
 

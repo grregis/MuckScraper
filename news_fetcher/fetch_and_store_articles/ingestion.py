@@ -248,7 +248,7 @@ def detect_duplicate_outlet_content(content, outlet_id, exclude_article_id=None)
     return False, None
 
 
-def save_opinion_piece(title, url, source_name, published_at, content, image_url, seen_urls):
+def save_opinion_piece(title, url, source_name, published_at, content, image_url, seen_urls, author=None):
     """Add an op-ed/editorial to `opinion_pieces` (committed with the batch).
 
     Deliberately cheap: no scraping, embedding or LLM call, and an unknown
@@ -272,6 +272,7 @@ def save_opinion_piece(title, url, source_name, published_at, content, image_url
             title=title,
             url=url,
             source=source_name,
+            author=clean_byline(author, source_name),
             outlet_id=outlet.id if outlet else None,
             bias_score=outlet.bias_score if outlet else None,
             date=published_at,
@@ -336,12 +337,20 @@ def store_opinion_feed(articles_data):
             continue
         source_name = source_name_from_url(raw_url) or normalize_source_name(article.get("source_name", "Unknown"))
         if save_opinion_piece(title, url, source_name, article.get("published_at") or datetime.utcnow(),
-                              article.get("content") or "", article.get("image_url"), seen_urls):
+                              article.get("content") or "", article.get("image_url"), seen_urls,
+                              author=article.get("author")):
             metrics["saved"] += 1
         else:
             skip("not_saved")  # already stored, or the save failed (logged)
     db.session.commit()
     return metrics
+
+
+def load_recent_stories():
+    """The pool grouping matches against: stories from the last
+    GROUPING_LOOKBACK_DAYS days (news_fetcher/recent_pool.py)."""
+    from news_fetcher.recent_pool import RecentStories
+    return RecentStories.load(db, Story, GROUPING_LOOKBACK_DAYS)
 
 
 def store_articles(articles_data, topic_name, provider=None, assign_topic=None):
@@ -354,24 +363,15 @@ def store_articles(articles_data, topic_name, provider=None, assign_topic=None):
     metrics = empty_store_metrics(topic_name, provider=provider, input_articles=len(articles_data))
     stories_touched = set()
 
-    # Pre-fetch recent stories once for the whole batch. This is the hottest
-    # fetch path: every new article compares against this pool, so keep the
-    # lookback configurable while we diagnose runtime trends.
-    # No selectinload(Story.articles) here on purpose: the pgvector query in
-    # find_matching_story_with_metadata() does the real embedding-match work
-    # in SQL and never touches the ORM relationship, so eager-loading every
-    # recent story's articles up front (~40s/run at ~3,440 stories) paid for
-    # a collection almost nothing in the batch actually reads. What does read
-    # story.articles -- the title_overlap_review/embedding_review snippet
-    # lookups (a handful of candidates per call) and this loop's own
-    # story.articles.append() below -- now lazy-loads per story touched,
-    # which is bounded by batch size rather than the whole lookback pool.
-    cutoff = datetime.utcnow() - timedelta(days=GROUPING_LOOKBACK_DAYS)
-    recent_stories = (
-        Story.query
-        .filter(Story.created_at >= cutoff)
-        .all()
-    )
+    # The pool of recent stories, once for the whole batch: what every new
+    # article is compared against, so the lookback is configurable. It holds
+    # (id, title, headline) rows and an in-process embedding matrix, not Story
+    # objects: a batch used to hydrate every story of the week, summaries and
+    # deep reports included, and ask Postgres for the nearest vector among all
+    # their articles for every new article (news_fetcher/recent_pool.py).
+    # Stories matching needs (a handful per article) are fetched by id;
+    # story.articles lazy-loads per story touched.
+    recent_stories = load_recent_stories()
     logger.info(
         "  [Grouper] Loaded %s recent stories from the last %s day(s) for matching",
         len(recent_stories),
@@ -417,7 +417,8 @@ def store_articles(articles_data, topic_name, provider=None, assign_topic=None):
             # Still refused as news (and counted as skipped), but kept in the
             # separate Op/Ed table unless a title block applies.
             if not any(kw in title.lower() for kw in blocked_title_keywords):
-                save_opinion_piece(title, url, source_name, published_at, content, image_url, opinion_urls_seen)
+                save_opinion_piece(title, url, source_name, published_at, content, image_url, opinion_urls_seen,
+                                   author=article.get("author"))
         if low_value_reason:
             logger.debug(f"Skipping low-value article ({low_value_reason}): {title} [{url}]")
             metrics["skipped"][low_value_reason if low_value_reason in metrics["skipped"] else "low_value_url"] += 1
@@ -579,6 +580,7 @@ def store_articles(articles_data, topic_name, provider=None, assign_topic=None):
         # story.articles exactly once and the >= 2 guard below is honest.
         story.articles.append(new_article)
         db.session.add(new_article)
+        recent_stories.note_article(story, article_embedding)
 
         # The article keeps its own topics; it no longer inherits the
         # story's whole list (that snowballed big stories into every topic).
@@ -608,6 +610,7 @@ def store_articles(articles_data, topic_name, provider=None, assign_topic=None):
         metrics["bias_sources"][bias_source] = metrics["bias_sources"].get(bias_source, 0) + 1
 
     db.session.commit()
+    recent_stories.finish()
     metrics["stories_touched"] = len(stories_touched)
     logger.info(
         "Stored %s new articles for topic: %s (provider=%s, skipped=%s)",

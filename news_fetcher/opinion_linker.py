@@ -304,6 +304,10 @@ def scrape_linked_pieces():
             if len(body) >= FULL_TEXT_MIN:
                 piece.full_text = body
                 metrics["full_text"] += 1
+            if not piece.author and getattr(result, "author", None):
+                # Feeds without an author (Fox News Opinion): the page's byline.
+                from news_fetcher.bylines import clean_byline
+                piece.author = clean_byline(result.author, piece.source)
             piece.scrape_status = result.status
             db.session.commit()
         except Exception as exc:

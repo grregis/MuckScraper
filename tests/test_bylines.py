@@ -81,3 +81,42 @@ class AuthorFromHtmlTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# 2026-12-06: the ~2% of stored bylines that read badly, all from real articles.
+import pytest
+
+
+@pytest.mark.parametrize("raw, expected", [
+    ("ROB GILLIES Associated Press", "Rob Gillies"),
+    ("MATTHEW LEE AP diplomatic writer", "Matthew Lee"),
+    ("ANNE D'INNOCENZIO AP retail writer", "Anne D'Innocenzio"),
+    ("FABIOLA SÁNCHEZ Associated Press and JOSHUA GOODMAN Associated Press", "Fabiola Sánchez and Joshua Goodman"),
+    ("GENE JOHNSON and The Associated Press", "Gene Johnson"),
+    ("ED CARSON", "Ed Carson"),
+    ("Patrick Wintour Diplomatic editor", "Patrick Wintour"),
+    ("Lisa O’Carroll Senior correspondent", "Lisa O’Carroll"),
+    ("Tom Phillips Latin America correspondent", "Tom Phillips"),
+    ("Mary Ann de la Cruz political reporter", "Mary Ann de la Cruz"),
+    ("Nick Visser and Australian Associated Press", "Nick Visser"),
+    ("Scott Stump, TODAY", "Scott Stump"),
+    ("Kate Dore, CFP®, EA", "Kate Dore"),
+    ("Allegra Goodwin, Clare Sebastian, Svitlana Vlasova, Victoria Butenko", "Allegra Goodwin, Clare Sebastian and others"),
+])
+def test_wire_caps_job_titles_and_long_lists(raw, expected):
+    assert clean_byline(raw) == expected
+
+
+@pytest.mark.parametrize("raw", [
+    "Guardian staff reporter", "Australian Associated Press", "IANS", "KTLA", "rrobinson", "jessica-corbett",
+])
+def test_agencies_stations_and_user_names_are_not_bylines(raw):
+    assert clean_byline(raw) is None
+
+
+@pytest.mark.parametrize("raw", [
+    "Kurt Knutsson, CyberGuy Report", "Jane Doe", "José María Aznar", "Zimasa Matiwane and John Eligon",
+    "Ben Steverman, Dylan Sloan, Francesca Maglione",
+])
+def test_good_bylines_are_left_as_they_are(raw):
+    assert clean_byline(raw) == raw

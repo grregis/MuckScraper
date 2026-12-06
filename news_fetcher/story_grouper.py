@@ -208,7 +208,7 @@ def strip_video_prefix(title):
     return title
 
 
-@lru_cache(maxsize=8192)
+@lru_cache(maxsize=32768)
 def normalize_title_tokens(title):
     """Normalize headline wording for conservative near-duplicate checks.
 
@@ -219,7 +219,11 @@ def normalize_title_tokens(title):
     generous multiple of the current story count rather than unbounded --
     the scheduler process runs for days, so an unbounded cache would grow
     forever; this one just LRU-evicts stale titles from earlier runs as new
-    ones come in. Callers must never mutate the returned set in place (only
+    ones come in. The size has to stay above the number of titles one pass
+    cycles through (two per story in the lookback window): a cyclic scan over
+    more titles than the cache holds misses every time, which cost about
+    190 ms per article at 6,000 stories against about 5 ms when it fit.
+    Callers must never mutate the returned set in place (only
     read via intersection/union-into-a-copy) since the same set object is
     handed back on every cache hit -- true everywhere it's called today.
     """
@@ -396,6 +400,50 @@ def _candidate_story_ids(stories, max_candidates=3):
     return ids
 
 
+
+def _timestamp(value):
+    return value.timestamp() if value is not None else 0.0
+
+
+def story_priority(story, pool=None):
+    """Sort key that settles ties between equally scored stories: the story
+    with the most articles first, then the one with the most recent article,
+    then the higher id, so the answer never depends on iteration order. Lower
+    sorts first."""
+    if pool is not None:
+        count, latest = pool.article_stats(story)
+    else:
+        articles = story.articles
+        count = len(articles)
+        latest = max((a.date for a in articles if a.date), default=None)
+    return (-count, -_timestamp(latest or getattr(story, "created_at", None)), -(story.id or 0))
+
+
+def pick_by_priority(stories, pool=None):
+    """The highest-priority story of `stories`, or None."""
+    if not stories:
+        return None
+    if len(stories) == 1:
+        return stories[0]
+    return min(stories, key=lambda story: story_priority(story, pool))
+
+
+def order_overlap_candidates(candidates, pool=None):
+    """(shared words, story) pairs, most shared words first; stories with the
+    same count are ordered by story_priority. The priority is looked up only
+    where there is a tie."""
+    by_shared = {}
+    for shared, story in candidates:
+        by_shared.setdefault(shared, []).append(story)
+    ordered = []
+    for shared in sorted(by_shared, reverse=True):
+        stories = by_shared[shared]
+        if len(stories) > 1:
+            stories = sorted(stories, key=lambda story: story_priority(story, pool))
+        ordered.extend((shared, story) for story in stories)
+    return ordered
+
+
 def find_matching_story_with_metadata(article_title, article_embedding, recent_stories, article_content=None, db=None, exclude_article_id=None, incumbent_story=None):
     """Find the best story match for an article.
 
@@ -428,27 +476,42 @@ def find_matching_story_with_metadata(article_title, article_embedding, recent_s
 
     from sqlalchemy.orm.exc import ObjectDeletedError
 
+    # A RecentStories pool (news_fetcher/recent_pool.py) answers the title scan
+    # from an inverted index and the embedding search from an in-process
+    # matrix, with the same results as the loops below, which a plain list of
+    # Story objects still goes through.
+    pool = recent_stories if getattr(recent_stories, "is_pool", False) else None
+
     # Title scan (Python): pure string ops, fast regardless of pool size.
     # Finds near-duplicate titles and keyword overlap candidates.
-    for story in recent_stories:
+    near_duplicates = []
+    if pool is not None:
+        near_duplicates, overlap_candidates = pool.title_matches(article_title, titles_are_near_duplicates)
+    for story in (() if pool is not None else recent_stories):
         try:
             candidate_titles = [story.title]
             if story.headline:
                 candidate_titles.append(story.headline)
 
             max_shared = 0
+            is_near_duplicate = False
             for candidate_title in candidate_titles:
                 shared = shared_title_tokens(article_title, candidate_title)
                 max_shared = max(max_shared, len(shared))
                 if titles_are_near_duplicates(article_title, candidate_title):
-                    best_title_match = story
+                    is_near_duplicate = True
                     break
-            if best_title_match:
-                break
-            if max_shared >= 3:
+            if is_near_duplicate:
+                near_duplicates.append(story)
+            elif max_shared >= 3:
                 overlap_candidates.append((max_shared, story))
         except ObjectDeletedError:
             continue
+
+    # Ties are settled by story_priority, not by the order the pool happens to
+    # be in, so the plain list and the pool decide alike.
+    best_title_match = pick_by_priority(near_duplicates, pool)
+    overlap_candidates = order_overlap_candidates(overlap_candidates, pool)
 
     if best_title_match:
         logger.info(f"  [Grouper] Matched to '{best_title_match.title}' via title overlap")
@@ -460,7 +523,6 @@ def find_matching_story_with_metadata(article_title, article_embedding, recent_s
         )
 
     if overlap_candidates and llm_client.is_configured(llm_client.TIER_FAST):
-        overlap_candidates.sort(key=lambda item: item[0], reverse=True)
         unique_candidates = []
         seen_story_ids = set()
         for _, story in overlap_candidates:
@@ -506,7 +568,13 @@ def find_matching_story_with_metadata(article_title, article_embedding, recent_s
     # Python cosine scan as fallback for small candidate sets or if pgvector fails.
     embedding_match_done = False
 
-    if db is not None and recent_stories:
+    if pool is not None:
+        matched_story, similarity = pool.best_embedding_match(article_embedding, exclude_article_id)
+        if matched_story is not None and similarity > best_global_score:
+            best_global_score = similarity
+            best_story = matched_story
+        embedding_match_done = True
+    elif db is not None and recent_stories:
         story_map = {s.id: s for s in recent_stories if s.id is not None}
         valid_ids = list(story_map)
         if valid_ids:

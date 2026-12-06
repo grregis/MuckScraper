@@ -3,7 +3,6 @@
 
 import requests
 from bs4 import BeautifulSoup
-import bleach
 import os
 import logging
 from difflib import SequenceMatcher
@@ -22,7 +21,7 @@ HEADERS_DEFAULT = {
 
 # The allowlist lives in aggregator/html_safety.py so the templates filter
 # with exactly the same rules at render time.
-from aggregator.html_safety import ALLOWED_ATTRIBUTES, ALLOWED_TAGS, sanitize_html  # noqa: E402,F401
+from aggregator.html_safety import ALLOWED_ATTRIBUTES, ALLOWED_TAGS, clean_inline, sanitize_html  # noqa: E402,F401
 from news_fetcher.bylines import author_from_html, jsonld_items  # noqa: E402
 
 # No crawler user agent and no headless browser for paywalled sites (Regis,
@@ -660,9 +659,9 @@ def extract_structured_metadata(html, url):
         if headline:
             clean_hl = _clean_text(headline)
             if clean_hl:
-                parts.append(f"<h2>{bleach.clean(clean_hl, strip=True)}</h2>")
+                parts.append(f"<h2>{clean_inline(clean_hl)}</h2>")
         for p in paragraphs:
-            cleaned_p = bleach.clean(p, strip=True)
+            cleaned_p = clean_inline(p)
             if cleaned_p:
                 parts.append(f"<p>{cleaned_p}</p>")
 
@@ -964,7 +963,7 @@ def _scrape_publisher(url, fallback_content=None, force=False):
 
     if fallback_content:
         logger.info(f"  [Scraper] Falling back to feed/API description for {url[:60]}")
-        content = sanitize_html(f"<div><p>{bleach.clean(_clean_text(fallback_content), strip=True)}</p></div>")
+        content = sanitize_html(f"<div><p>{clean_inline(_clean_text(fallback_content))}</p></div>")
         if len(_clean_text(fallback_content)) >= 80:
             return with_author(finalize_content(content, "feed_description", SCRAPE_STATUS_FALLBACK))
 

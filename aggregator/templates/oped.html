@@ -19,6 +19,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon_180.png') }}">
     <title>Op/Ed | MuckScraper</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+    <script src="{{ url_for('static', filename='js/theme_toggle.js') }}"></script>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/story_card.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/oped_columns.css') }}">
     <style>
@@ -244,6 +245,7 @@
                             <p class="oped-excerpt">{{ excerpts[piece.id] }}</p>
                         {% endif %}
                         <div class="oped-meta">
+                            {% if piece.author %}<span class="meta-item oped-byline">{{ piece.author }}</span>{% endif %}
                             <span class="outlet-name">{{ piece.outlet.name if piece.outlet else piece.source }}</span>
                             {{ bias_tag(piece.bias_score) }}
                             {% if piece.date %}
@@ -267,19 +269,6 @@
 {% block scripts %}
 
 <script>
-    function applyTheme(theme) {
-        document.documentElement.setAttribute('data-theme', theme);
-    }
-
-    function toggleTheme() {
-        const current = document.documentElement.getAttribute('data-theme');
-        const next = current === 'dark' ? 'light' : 'dark';
-        localStorage.setItem('muckscraper-theme', next);
-        applyTheme(next);
-    }
-
-    applyTheme(localStorage.getItem('muckscraper-theme') || 'light');
-
     {% include 'sidebar_script.html' %}
 </script>
 

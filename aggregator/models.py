@@ -252,6 +252,7 @@ class OpinionPiece(db.Model):
     title      = db.Column(db.String, nullable=False)
     url        = db.Column(db.String, unique=True, nullable=False)
     source     = db.Column(db.String)
+    author     = db.Column(db.String, nullable=True)  # the columnist: feed author, else the scraped page (2026-12-06)
     outlet_id  = db.Column(db.Integer, db.ForeignKey("outlets.id", ondelete="SET NULL"))
     bias_score = db.Column(db.Float)  # the outlet's, copied at ingestion like Article.bias_score
     date       = db.Column(db.DateTime, default=datetime.utcnow)  # published
