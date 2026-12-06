@@ -86,3 +86,18 @@ def recent(user_id, offset=0, limit=50, kind=None, q=None):
 
 def count(user_id, q=None):
     return _search(ReadItem.query.filter_by(user_id=user_id), q).count()
+
+
+def move_story_marks(from_story_id, to_story_id):
+    """Move every reader's mark on a story that is being merged away onto the
+    surviving story, so their Headlines don't show the survivor again. A
+    reader who already has a mark on the survivor keeps the later of the two
+    times. Callers flush (and commit) afterwards, before the old story is
+    deleted: read_items rows are deleted with their story."""
+    for row in ReadItem.query.filter(ReadItem.story_id == from_story_id).all():
+        existing = get(row.user_id, "story", to_story_id)
+        if existing is None:
+            row.story_id = to_story_id
+        else:
+            existing.read_at = max(existing.read_at, row.read_at)
+            db.session.delete(row)

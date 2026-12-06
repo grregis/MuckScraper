@@ -19,6 +19,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon_180.png') }}">
     <title>{{ piece.title }} — Op/Ed — MuckScraper</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+    <script src="{{ url_for('static', filename='js/theme_toggle.js') }}"></script>
     <style>
         :root { --shadow: 0 10px 30px rgba(0,0,0,0.08); }
         [data-theme="dark"] { --shadow: 0 15px 40px rgba(0,0,0,0.4); }
@@ -212,6 +213,7 @@
         <div class="article-meta">
             <span class="opinion-chip">Opinion</span>
             <span class="outlet-name">{{ outlet_name }}</span>
+            {% if piece.author %}<span class="article-date article-byline">By {{ piece.author }}</span>{% endif %}
             {% if piece.date %}
             <span class="article-date local-date" data-utc="{{ piece.date.isoformat() }}Z">{{ piece.date.strftime('%B %d, %Y') }}</span>
             {% endif %}
@@ -296,19 +298,6 @@
 
 <script>
     {% include 'sidebar_script.html' %}
-
-    function applyTheme(theme) {
-        document.documentElement.setAttribute('data-theme', theme);
-    }
-
-    function toggleTheme() {
-        const current = document.documentElement.getAttribute('data-theme');
-        const next = current === 'dark' ? 'light' : 'dark';
-        localStorage.setItem('muckscraper-theme', next);
-        applyTheme(next);
-    }
-
-    applyTheme(localStorage.getItem('muckscraper-theme') || 'light');
 </script>
 
 <script src="{{ url_for('static', filename='js/local_time.js') }}" data-timezone="{{ config['DISPLAY_TIMEZONE'] }}"></script>

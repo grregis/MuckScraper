@@ -1,8 +1,9 @@
 """news_fetcher/copy_detector.py and aggregator/article_copies.py (2026-10-11):
 an article that is mostly another article's text (a republished piece, or
 the same wire copy) is marked as a copy of the original."""
+import os
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 from aggregator.article_copies import copy_label, is_copy_in_story, original_articles
@@ -97,3 +98,87 @@ class ArticleCopiesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HashedShingleTests(unittest.TestCase):
+    def test_same_containment_as_the_word_tuples(self):
+        from news_fetcher.copy_detector import shingle_hashes
+        a = BASE
+        b = " ".join(BASE.split()[:50]) + " " + OTHER
+        plain = containment(shingles(a), shingles(b))
+        hashed = containment(shingle_hashes(a), shingle_hashes(b))
+        self.assertAlmostEqual(hashed, plain)
+        self.assertTrue(0.0 < plain < 1.0)
+
+
+@unittest.skipUnless(os.environ.get("API_TEST_DATABASE_URL"), "API_TEST_DATABASE_URL is not set")
+class MarkRecentCopiesTests(unittest.TestCase):
+    """mark_recent_copies against the scratch Postgres database (bool_or is Postgres-only).
+
+    Nothing else is touched: tearDown deletes only the rows the test added
+    (tracked by id), so a database that holds real data survives a run.
+    """
+
+    def setUp(self):
+        from unittest import mock
+        from aggregator import create_app, db
+        with mock.patch.dict(os.environ, {"DATABASE_URL": os.environ["API_TEST_DATABASE_URL"], "SECRET_KEY": "test"}):
+            self.app = create_app()
+        self.ctx = self.app.app_context()
+        self.ctx.push()
+        db.create_all()
+        self.added = {"articles": [], "stories": [], "outlets": []}
+
+    def track(self, kind, *rows):
+        """Remember rows (flushed, so they have ids) for tearDown."""
+        self.added[kind].extend(row.id for row in rows)
+
+    def tearDown(self):
+        from aggregator import db
+        from aggregator.models import Article, Outlet, Story
+        db.session.rollback()
+        for model, kind in ((Article, "articles"), (Story, "stories"), (Outlet, "outlets")):
+            if self.added[kind]:
+                model.query.filter(model.id.in_(self.added[kind])).delete(synchronize_session=False)
+        db.session.commit()
+        db.session.remove()
+        self.ctx.pop()
+
+    def test_a_story_is_checked_again_only_when_it_gains_an_article(self):
+        from aggregator import db
+        from aggregator.models import Article, Outlet, Story
+        from news_fetcher.copy_detector import mark_recent_copies
+        story = Story(title="Maher on the midterms")
+        db.session.add(story)
+        outlets = [Outlet(name=n, url=f"https://{n}.example", description="x") for n in ("npr", "cbs")]
+        db.session.add_all(outlets)
+        db.session.flush()
+        self.track("stories", story)
+        self.track("outlets", *outlets)
+        now = datetime.utcnow()
+        for i, outlet in enumerate(outlets):
+            article = Article(title=f"a{i}", url=f"https://x.example/{i}", content="<p>" + BASE + "</p>",
+                              story_id=story.id, outlet_id=outlet.id, source=outlet.name,
+                              date=now - timedelta(hours=i), fetched_at=now)
+            db.session.add(article)
+            db.session.flush()
+            self.track("articles", article)
+        db.session.commit()
+        first = mark_recent_copies()
+        self.assertEqual((first["stories_checked"], first["copies"], first["newly_marked"]), (1, 1, 1))
+        # Nothing new since: not looked at again, and the mark stays.
+        again = mark_recent_copies()
+        self.assertEqual((again["stories_checked"], again["newly_marked"]), (0, 0))
+        self.assertEqual(Article.query.filter(Article.copy_of_id.isnot(None)).count(), 1)
+        # A third article arrives: the story is checked again.
+        third = Outlet(name="abc", url="https://abc.example", description="x")
+        db.session.add(third)
+        db.session.flush()
+        self.track("outlets", third)
+        newest = Article(title="a2", url="https://x.example/2", content="<p>" + BASE + " More.</p>",
+                         story_id=story.id, outlet_id=third.id, source="abc", date=now, fetched_at=now)
+        db.session.add(newest)
+        db.session.flush()
+        self.track("articles", newest)
+        db.session.commit()
+        self.assertEqual(mark_recent_copies()["stories_checked"], 1)

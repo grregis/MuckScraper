@@ -7,14 +7,14 @@ a one-line reason after the score (news_fetcher/outlet_bias_llm.py reads the
 score and ignores the reason line).
 
 Revision ID: e3b9d4a7c1f8
-Revises: c3a8e5d1b7f4
+Revises: f2c4a6e8b1d3
 """
 from alembic import op
 import sqlalchemy as sa
 
 
 revision = 'e3b9d4a7c1f8'
-down_revision = 'c3a8e5d1b7f4'
+down_revision = 'f2c4a6e8b1d3'
 branch_labels = None
 depends_on = None
 

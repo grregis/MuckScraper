@@ -18,6 +18,7 @@
     <title>{{ article.title }} — MuckScraper</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/reads.css') }}">
+    <script src="{{ url_for('static', filename='js/theme_toggle.js') }}"></script>
     <style>
         :root {
             --shadow:        0 10px 30px rgba(0,0,0,0.08);
@@ -368,6 +369,7 @@
 
         <div class="article-meta">
             <span class="outlet-name">{{ article.outlet.name }}</span>
+            {% if article.author %}<span class="article-date article-byline">By {{ article.author }}</span>{% endif %}
             <span class="article-date local-date" data-utc="{{ article.date.isoformat() }}Z">{{ article.date.strftime('%B %d, %Y') }}</span>
             {% if article.last_updated and article.last_updated != article.date %}
                 <span style="color:var(--text-faint); font-size:12px;">•</span>
@@ -523,20 +525,6 @@
 
 <script>
     {% include 'sidebar_script.html' %}
-
-    function applyTheme(theme) {
-        document.documentElement.setAttribute('data-theme', theme);
-    }
-
-    function toggleTheme() {
-        const current = document.documentElement.getAttribute('data-theme');
-        const next = current === 'dark' ? 'light' : 'dark';
-        localStorage.setItem('muckscraper-theme', next);
-        applyTheme(next);
-    }
-
-    const savedTheme = localStorage.getItem('muckscraper-theme') || 'light';
-    applyTheme(savedTheme);
 
     const aiTaskStartUrl = "{{ url_for('admin.start_ai_task') }}";
     const aiTaskStatusTemplate = "{{ url_for('admin.ai_task_status', task_type='TASK_TYPE', resource_id=999999) }}";
