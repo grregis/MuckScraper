@@ -1315,6 +1315,29 @@ if __name__ == "__main__":
         replace_existing=True,
     )
 
+    # Breaking News (news_fetcher/breaking_feed.py): checked every minute, polls
+    # when its interval has passed, and only while it is switched on.
+    def poll_breaking_feeds():
+        from news_fetcher import breaking_feed
+        with app.app_context():
+            try:
+                breaking_feed.run_if_due()
+            except Exception:
+                db.session.rollback()
+                logging.exception("[Breaking] Poll failed")
+
+    logging.getLogger("apscheduler.executors.default").addFilter(
+        lambda record: "Breaking News check" not in record.getMessage())
+    scheduler.add_job(
+        poll_breaking_feeds,
+        trigger=IntervalTrigger(minutes=1),
+        id="breaking_feeds",
+        name="Breaking News check",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+
     logging.info(
         "Scheduler running with %s scheduled run(s) in %s: %s",
         len(schedule_snapshot),

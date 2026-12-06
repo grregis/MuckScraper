@@ -1,0 +1,57 @@
+{#- Settings › Breaking News (admin.breaking_settings_page,
+    blueprints/admin/breaking_settings.py): the switch for the headline
+    poller and its thresholds. -#}
+{% extends 'settings_base.html' %}
+{% block title %}Breaking News{% endblock %}
+{% block settings_key %}breaking{% endblock %}
+{% block settings_body %}
+<div class="page-head">
+    <h1>Breaking News</h1>
+    <p>Polls the general RSS feeds for headlines every few minutes, so a story that breaks between pipeline runs is noticed sooner. It reads headlines only: nothing is scraped and no model is called. Feeds that are Google News searches are skipped. Off by default.</p>
+</div>
+
+{% include '_flashes.html' %}
+
+<form class="panel breaking-form" method="POST" action="{{ url_for('admin.save_breaking_settings') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="row">
+        <span>
+            <span class="row-label">Poll for breaking news</span>
+            <span class="row-sub">{{ stored }} headline{{ '' if stored == 1 else 's' }} stored, {{ flagged }} flagged as breaking. Headlines are kept for three days.
+                {%- if values.enabled.source == 'admin' %} Set here; <code>{{ env_names.enabled }}</code> in .env is ignored until reset.{% elif values.enabled.source == 'env' %} From <code>{{ env_names.enabled }}</code> in .env.{% else %} Off unless you turn it on here or set <code>{{ env_names.enabled }}=true</code> in .env.{% endif %}</span>
+        </span>
+        <label class="switch">
+            <span class="visually-hidden">Poll for breaking news</span>
+            <input type="checkbox" name="enabled" value="true"{% if values.enabled.value %} checked{% endif %}>
+            <span aria-hidden="true"></span>
+        </label>
+    </div>
+    {%- for name, (label, about, unit) in numbers.items() %}
+    <div class="row">
+        <span>
+            <label class="row-label" for="breaking-{{ name }}">{{ label }}</label>
+            <span class="row-sub">{{ about }}
+                {%- if values[name].source == 'admin' %} Set here.{% elif values[name].source == 'env' %} From <code>{{ env_names[name] }}</code> in .env.{% else %} Default; <code>{{ env_names[name] }}</code> in .env sets it.{% endif %}</span>
+        </span>
+        <span class="breaking-number">
+            <input type="number" id="breaking-{{ name }}" name="{{ name }}" value="{{ values[name].value }}" min="{{ limits[name][0] }}" max="{{ limits[name][1] }}" step="1" required>
+            <span class="row-sub">{{ unit }}</span>
+        </span>
+    </div>
+    {%- endfor %}
+    <div class="row breaking-actions">
+        <button type="submit" class="btn">Save</button>
+        {%- if saved %}
+        <button type="submit" class="btn btn-secondary" name="reset" value="true" formnovalidate>Reset to .env</button>
+        {%- endif %}
+    </div>
+</form>
+{% endblock %}
+
+{% block styles %}
+<style>
+    .breaking-number { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+    .breaking-number input { width: 90px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+    .breaking-actions { justify-content: flex-end; gap: 8px; }
+</style>
+{% endblock %}
