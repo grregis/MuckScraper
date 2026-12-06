@@ -4,7 +4,10 @@ because these routes write; public.py's pages only read. Headlines, the
 story page and the article page look the state up themselves.
 """
 from flask import Blueprint, abort, jsonify, render_template, request
-from flask_login import current_user, login_required
+from flask_login import current_user
+
+from aggregator.models import ROLE_READER
+from aggregator.permissions import role_required
 
 from aggregator import db, reads
 
@@ -18,7 +21,7 @@ def _read_payload(kind, item_id):
 
 
 @reading.route("/read/<kind>/<int:item_id>", methods=["POST", "DELETE"])
-@login_required
+@role_required(ROLE_READER)
 def toggle_read(kind, item_id):
     """Mark a story or article read (POST) or unread (DELETE) for the
     signed-in reader: the reading-glasses buttons on Headlines, the story
@@ -35,7 +38,7 @@ def toggle_read(kind, item_id):
 
 
 @reading.route("/read")
-@login_required
+@role_required(ROLE_READER)
 def recently_read():
     """Everything the reader marked read, newest first, with a way to mark
     each one unread. ?q= searches titles and outlet names."""
