@@ -23,6 +23,7 @@ PUBLIC_WHEN_ON = {
     "admin.oped_piece",  # one Op/Ed piece (2026-10-16), no text signed out
     "public.ollama_status",
     "public.editions_archive", "public.edition_opinion",  # past editions, edition Opinion (2026-10-18)
+    "public.breaking_bar",  # the Headlines bar's refresh, a fragment of Headlines
 }
 
 

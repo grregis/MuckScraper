@@ -21,6 +21,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/story_card.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/feed_header.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/reads.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/breaking.css') }}">
     <script src="{{ url_for('static', filename='js/feed_header.js') }}" defer></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -77,6 +78,9 @@
     <p class="past-note">An earlier edition, shown as its stories stand now: articles and opinion added since it was published are included.</p>
     {% endif %}
 
+    {#- Breaking News sits under the edition line, while it is on and something is breaking. -#}
+    {% if breaking_rows %}{% include '_breaking_bar.html' %}{% endif %}
+
     {% if stories %}
         {% set can_mark_read = current_user.is_authenticated %}
         {% for story in stories %}
@@ -116,5 +120,33 @@
     {% include 'sidebar_script.html' %}
 </script>
 <script src="{{ url_for('static', filename='js/local_time.js') }}" data-timezone="{{ config['DISPLAY_TIMEZONE'] }}"></script>
+<script>
+    // Breaking News bar (_breaking_bar.html): re-read every 2 minutes while the
+    // tab is showing, and put in place or taken away in place. Only while
+    // Breaking News is on, and not on a past edition (breaking_on is not sent
+    // for one).
+    (function () {
+        const url = "{{ url_for('public.breaking_bar') }}";
+        const tracked = {{ 'true' if breaking_on else 'false' }};
+        if (!tracked) return;
+        async function refresh() {
+            if (document.hidden) return;
+            try {
+                const response = await fetch(url, { headers: { 'Accept': 'text/html' } });
+                if (!response.ok) return;
+                const html = (await response.text()).trim();
+                const bar = document.getElementById('breaking-bar');
+                if (!html) { if (bar) bar.remove(); return; }
+                const holder = document.createElement('div');
+                holder.innerHTML = html;
+                const fresh = holder.firstElementChild;
+                if (bar) bar.replaceWith(fresh);
+                else { const anchor = document.querySelector('.main-header'); if (anchor) anchor.insertAdjacentElement('afterend', fresh); }
+            } catch (e) { /* offline: try again next time */ }
+        }
+        setInterval(refresh, 120000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    })();
+</script>
 {% if current_user.is_authenticated %}<script src="{{ url_for('static', filename='js/reads.js') }}" data-read-url="{{ url_for('reading.toggle_read', kind='KIND', item_id=0) }}"></script>{% endif %}
 {% endblock %}

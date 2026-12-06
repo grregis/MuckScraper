@@ -7,11 +7,28 @@ All notable changes to MuckScraper are documented here.
 ## [Unreleased]
 
 ### Upgrading
-- **Run `./install.sh` between fetches.** It applies two migrations, which only
-  add the `read_items` table (Mark as read) and an `author` column on Op/Ed
-  pieces. Nothing you configured changes.
+- **Run `./install.sh` between fetches.** It applies three migrations, which
+  only add the `read_items` table (Mark as read), an `author` column on Op/Ed
+  pieces and the `feed_entries` table (Breaking News). Nothing you configured
+  changes.
 
 ### Added
+- Breaking News polling, off by default. Settings › Breaking News (or
+  `BREAKING_NEWS_ENABLED=true` in `.env`) has the scheduler read the general RSS
+  feeds every 10 minutes (`BREAKING_POLL_MINUTES`) and store each headline in a
+  new `feed_entries` table: title, link, outlet, time. Nothing is scraped and no
+  model is called; Google News search feeds are skipped, and headlines the
+  pipeline would refuse (ingestion blocks, betting, promos, opinion, roundups)
+  are neither stored nor counted. An event is flagged as breaking when three
+  outlets (`BREAKING_MIN_OUTLETS`) carry it within 90 minutes
+  (`BREAKING_SPAN_MINUTES`), or when a feed marks it ("BREAKING:", "LIVE:")
+  and at least two outlets carry it, and it doesn't match a story we already
+  had. Entries are deleted after three days.
+- A Breaking News bar on Headlines, under the edition line, while Breaking News
+  is switched on and something is breaking: the newest three events from the
+  last 12 hours, each a compact row that links to the outlet's own article, and
+  refreshing in place every two minutes. Latest edition only; a past edition
+  and the RSS and JSON feeds don't carry it.
 - Bylines are shown: on the article page ("By ..."), beside each source on a
   story page, and on Op/Ed pieces, which now keep their columnist's name from
   the feed (or from the page when the feed has none). Bylines read better:

@@ -21,6 +21,7 @@ SETTINGS_SECTIONS = [
         ("source_keys", "Source API keys", "admin.source_keys_page", None, True),
         ("topics", "Topics", "admin.topics_page", Topic, False),
         ("rss", "RSS feeds", "admin.rss_feeds_page", RssFeed, False),
+        ("breaking", "Breaking News", "admin.breaking_settings_page", None, True),
         ("fetches", "Scheduled fetches", "admin.scheduled_fetches_page", ScheduledFetch, False),
         ("ingest", "Ingestion blocklist", "admin.ingestion_blocks_page", None, False),
         ("scrapeblock", "Scrape blocklist", "admin.scrape_blocklist", None, False),
