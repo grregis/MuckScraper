@@ -255,5 +255,58 @@ class StoryGrouperTests(unittest.TestCase):
         self.assertIsNone(result)
 
 
+class TieBreakTests(unittest.TestCase):
+    """Equally scored stories are ordered by story_priority (most articles,
+    then most recent article, then newest story) in the plain list and the
+    pool alike, whatever order they arrive in (grregis's review of the pool)."""
+
+    @staticmethod
+    def _story(story_id, title, article_dates, headline=None):
+        from datetime import datetime
+        return SimpleNamespace(
+            id=story_id, title=title, headline=headline, created_at=datetime(2026, 1, 1),
+            articles=[SimpleNamespace(date=d) for d in article_dates])
+
+    def test_near_duplicate_tie_goes_to_the_story_with_most_articles(self):
+        from datetime import datetime
+        title = "Senate passes sweeping infrastructure spending bill Friday night"
+        small = self._story(1, title, [datetime(2026, 5, 3)])
+        large = self._story(2, title, [datetime(2026, 5, 1), datetime(2026, 5, 2), datetime(2026, 5, 3)])
+        for order in ([small, large], [large, small]):
+            decision = find_matching_story_with_metadata(title, [0.0], order)
+            self.assertIs(decision.story, large)
+
+    def test_same_article_count_goes_to_the_story_with_the_newer_article(self):
+        from datetime import datetime
+        title = "Senate passes sweeping infrastructure spending bill Friday night"
+        older = self._story(1, title, [datetime(2026, 5, 1)])
+        newer = self._story(2, title, [datetime(2026, 5, 9)])
+        for order in ([older, newer], [newer, older]):
+            decision = find_matching_story_with_metadata(title, [0.0], order)
+            self.assertIs(decision.story, newer)
+
+    def test_pool_and_list_decide_alike(self):
+        from datetime import datetime
+        from news_fetcher import recent_pool
+        title = "Senate passes sweeping infrastructure spending bill Friday night"
+        stories = [self._story(i, title, [datetime(2026, 5, 1 + i)] * (1 + i % 3)) for i in range(1, 7)]
+        stories[3].articles = stories[3].articles[:1]
+        expected = find_matching_story_with_metadata(title, [0.0], list(stories)).story
+        pool = recent_pool.RecentStories(None, None, [(s.id, s.title, s.headline) for s in stories])
+        pool._objects = {s.id: s for s in stories}
+        with patch.object(recent_pool.RecentStories, "best_embedding_match", return_value=(None, 0.0)):
+            got = find_matching_story_with_metadata(title, [0.0], pool).story
+        self.assertIs(got, expected)
+
+    def test_overlap_candidates_with_equal_shared_words_are_ordered_by_priority(self):
+        from datetime import datetime
+        from news_fetcher.story_grouper import order_overlap_candidates
+        few = self._story(1, "x", [datetime(2026, 5, 9)])
+        many = self._story(2, "x", [datetime(2026, 5, 1), datetime(2026, 5, 2)])
+        top = self._story(3, "x", [datetime(2026, 5, 1)])
+        ordered = order_overlap_candidates([(3, few), (3, many), (5, top)])
+        self.assertEqual([(n, s.id) for n, s in ordered], [(5, 3), (3, 2), (3, 1)])
+
+
 if __name__ == "__main__":
     unittest.main()

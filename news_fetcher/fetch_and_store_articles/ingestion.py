@@ -344,6 +344,13 @@ def store_opinion_feed(articles_data):
     return metrics
 
 
+def load_recent_stories():
+    """The pool grouping matches against: stories from the last
+    GROUPING_LOOKBACK_DAYS days (news_fetcher/recent_pool.py)."""
+    from news_fetcher.recent_pool import RecentStories
+    return RecentStories.load(db, Story, GROUPING_LOOKBACK_DAYS)
+
+
 def store_articles(articles_data, topic_name, provider=None, assign_topic=None):
     """
     Store a list of normalized article dicts into the database,
@@ -354,24 +361,15 @@ def store_articles(articles_data, topic_name, provider=None, assign_topic=None):
     metrics = empty_store_metrics(topic_name, provider=provider, input_articles=len(articles_data))
     stories_touched = set()
 
-    # Pre-fetch recent stories once for the whole batch. This is the hottest
-    # fetch path: every new article compares against this pool, so keep the
-    # lookback configurable while we diagnose runtime trends.
-    # No selectinload(Story.articles) here on purpose: the pgvector query in
-    # find_matching_story_with_metadata() does the real embedding-match work
-    # in SQL and never touches the ORM relationship, so eager-loading every
-    # recent story's articles up front (~40s/run at ~3,440 stories) paid for
-    # a collection almost nothing in the batch actually reads. What does read
-    # story.articles -- the title_overlap_review/embedding_review snippet
-    # lookups (a handful of candidates per call) and this loop's own
-    # story.articles.append() below -- now lazy-loads per story touched,
-    # which is bounded by batch size rather than the whole lookback pool.
-    cutoff = datetime.utcnow() - timedelta(days=GROUPING_LOOKBACK_DAYS)
-    recent_stories = (
-        Story.query
-        .filter(Story.created_at >= cutoff)
-        .all()
-    )
+    # The pool of recent stories, once for the whole batch: what every new
+    # article is compared against, so the lookback is configurable. It holds
+    # (id, title, headline) rows and an in-process embedding matrix, not Story
+    # objects: a batch used to hydrate every story of the week, summaries and
+    # deep reports included, and ask Postgres for the nearest vector among all
+    # their articles for every new article (news_fetcher/recent_pool.py).
+    # Stories matching needs (a handful per article) are fetched by id;
+    # story.articles lazy-loads per story touched.
+    recent_stories = load_recent_stories()
     logger.info(
         "  [Grouper] Loaded %s recent stories from the last %s day(s) for matching",
         len(recent_stories),
@@ -579,6 +577,7 @@ def store_articles(articles_data, topic_name, provider=None, assign_topic=None):
         # story.articles exactly once and the >= 2 guard below is honest.
         story.articles.append(new_article)
         db.session.add(new_article)
+        recent_stories.note_article(story, article_embedding)
 
         # The article keeps its own topics; it no longer inherits the
         # story's whole list (that snowballed big stories into every topic).
@@ -608,6 +607,7 @@ def store_articles(articles_data, topic_name, provider=None, assign_topic=None):
         metrics["bias_sources"][bias_source] = metrics["bias_sources"].get(bias_source, 0) + 1
 
     db.session.commit()
+    recent_stories.finish()
     metrics["stories_touched"] = len(stories_touched)
     logger.info(
         "Stored %s new articles for topic: %s (provider=%s, skipped=%s)",
