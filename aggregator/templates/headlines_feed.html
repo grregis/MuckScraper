@@ -17,6 +17,7 @@
     {% if current_user.is_authenticated %}<meta name="csrf-token" content="{{ csrf_token() }}">{% endif %}
     <title>Headlines — MuckScraper</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+    <script src="{{ url_for('static', filename='js/theme_toggle.js') }}"></script>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/story_card.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/feed_header.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/reads.css') }}">
@@ -112,20 +113,6 @@
 {% block scripts %}
 
 <script>
-    function applyTheme(theme) {
-        document.documentElement.setAttribute('data-theme', theme);
-    }
-
-    function toggleTheme() {
-        const current = document.documentElement.getAttribute('data-theme');
-        const next = current === 'dark' ? 'light' : 'dark';
-        localStorage.setItem('muckscraper-theme', next);
-        applyTheme(next);
-    }
-
-    const savedTheme = localStorage.getItem('muckscraper-theme') || 'light';
-    applyTheme(savedTheme);
-
     {% include 'sidebar_script.html' %}
 </script>
 <script src="{{ url_for('static', filename='js/local_time.js') }}" data-timezone="{{ config['DISPLAY_TIMEZONE'] }}"></script>
