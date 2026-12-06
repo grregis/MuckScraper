@@ -67,6 +67,11 @@ All notable changes to MuckScraper are documented here.
   outlet's last ten article texts once and keeps them, instead of loading ten
   whole article bodies for every new article. The audit still reads the
   database. A page edited elsewhere is seen within ten minutes.
+- The copied-articles step skips stories whose articles were all checked
+  after they were fetched, and keeps each article's text fingerprints between
+  runs instead of reading every story's text again. A run with nothing new now
+  finds nothing to do; the marks it sets are unchanged. Its metrics count only
+  the stories it checked.
 
 ### Fixed
 - Read marks follow a merge: when the grouping review or the re-group pass
