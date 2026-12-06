@@ -7,7 +7,7 @@ rules that keep a stale Story.headline from hijacking later matches.
 
 import logging
 from datetime import datetime, timedelta
-from aggregator import db
+from aggregator import db, reads
 from aggregator.models import Article, EditionStory, Story
 from news_fetcher import llm_client as _llm
 from news_fetcher.summarizer import check_ollama_status
@@ -67,6 +67,13 @@ def clear_stale_single_article_headlines():
         )
 
     return len(stale_stories)
+
+
+def _reassign_story_rows(from_story, to_story):
+    """Everything that hangs off `from_story` and must survive its deletion: its
+    EditionStory rows and the readers' read marks. Callers flush afterwards."""
+    _reassign_edition_rows(from_story, to_story)
+    reads.move_story_marks(from_story.id, to_story.id)
 
 
 def _reassign_edition_rows(from_story, to_story):
@@ -183,7 +190,7 @@ def review_ambiguous_grouping_matches(max_articles=300):
                 clear_story_headline_after_article_departs(original_story)
 
             if original_story and not original_story.articles:
-                _reassign_edition_rows(original_story, matched_story)
+                _reassign_story_rows(original_story, matched_story)
                 db.session.flush()
                 db.session.delete(original_story)
 
@@ -263,8 +270,8 @@ def regroup_ungrouped_stories():
             # If this singleton is currently sitting in a published edition,
             # move its EditionStory row to the surviving story first -- see
             # _reassign_edition_rows() for why deleting without this loses
-            # the edition row.
-            _reassign_edition_rows(story, matched)
+            # the edition row. Readers' read marks move too (reads.py).
+            _reassign_story_rows(story, matched)
             db.session.flush()
 
             # The merged story's headline is now stale, but regenerating it here
