@@ -26,8 +26,11 @@ logger = logging.getLogger(__name__)
 
 SETTINGS_KEY = "breaking_news_settings"
 
-# How long a headline can count as breaking, from when it was published.
+# How long a headline can count as breaking, from when it was published: how
+# far back the Headlines bar reaches.
 WINDOW = timedelta(hours=12)
+# How many events the bar shows.
+BAR_SIZE = 3
 # Entries are kept this long, then deleted.
 KEEP = timedelta(days=3)
 # A feed-marked headline ("BREAKING:") still needs this many outlets.
@@ -186,3 +189,17 @@ def prune(now=None):
     count = FeedEntry.query.filter(FeedEntry.first_seen_at < now - KEEP).delete(synchronize_session=False)
     db.session.commit()
     return count
+
+
+# Reading ----------------------------------------------------------------
+
+def bar_entries(limit=BAR_SIZE, now=None):
+    """The newest breaking entries, one per event, for the Headlines bar. Empty
+    while Breaking News is off."""
+    if not enabled():
+        return []
+    now = now or datetime.utcnow()
+    return (FeedEntry.query
+            .filter(FeedEntry.is_breaking.is_(True), FeedEntry.published_at >= now - WINDOW)
+            .order_by(FeedEntry.published_at.desc(), FeedEntry.id.desc())
+            .limit(limit).all())

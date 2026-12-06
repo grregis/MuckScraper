@@ -1,0 +1,17 @@
+{#- The Breaking News bar at the top of Headlines (aggregator/breaking.py):
+    the newest breaking RSS headlines, one compact row each, each linking to
+    the outlet's own article. Shown only while Breaking News is on and
+    something is breaking. public.breaking_bar re-renders this fragment;
+    headlines_feed.html polls it. Styles: static/css/breaking.css. -#}
+<section class="breaking-bar" id="breaking-bar" aria-label="Breaking news">
+  <div class="bk-head"><span class="bk-dot" aria-hidden="true"></span>Breaking News</div>
+  <div class="bk-rows">
+  {%- for row in breaking_rows %}
+    {%- set e = row.entry %}
+    <div class="bk-row">
+      <a class="bk-title" href="{{ e.link }}" target="_blank" rel="noopener noreferrer">{{ e.title }}</a>
+      <span class="bk-meta"><strong>{{ e.source_name }}</strong> · {{ row.age }}</span>
+    </div>
+  {%- endfor %}
+  </div>
+</section>

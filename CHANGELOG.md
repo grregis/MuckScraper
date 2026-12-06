@@ -23,8 +23,12 @@ All notable changes to MuckScraper are documented here.
   outlets (`BREAKING_MIN_OUTLETS`) carry it within 90 minutes
   (`BREAKING_SPAN_MINUTES`), or when a feed marks it ("BREAKING:", "LIVE:")
   and at least two outlets carry it, and it doesn't match a story we already
-  had. Entries are deleted after three days. Nothing shows the flagged events
-  yet; the Headlines bar is a separate change.
+  had. Entries are deleted after three days.
+- A Breaking News bar on Headlines, under the edition line, while Breaking News
+  is switched on and something is breaking: the newest three events from the
+  last 12 hours, each a compact row that links to the outlet's own article, and
+  refreshing in place every two minutes. Latest edition only; a past edition
+  and the RSS and JSON feeds don't carry it.
 - Bylines are shown: on the article page ("By ..."), beside each source on a
   story page, and on Op/Ed pieces, which now keep their columnist's name from
   the feed (or from the page when the feed has none). Bylines read better:
