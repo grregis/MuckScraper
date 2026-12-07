@@ -94,6 +94,10 @@ All notable changes to MuckScraper are documented here.
   runs instead of reading every story's text again. A run with nothing new now
   finds nothing to do; the marks it sets are unchanged. Its metrics count only
   the stories it checked.
+- `articles.fetched_at` is indexed. The quality report, copy detector,
+  opinion linker, headline generator and scrape blocklist page all select
+  articles fetched since some time and scanned the whole table to do it.
+  Run `./install.sh` to apply the migration.
 
 ### Fixed
 - Read marks follow a merge: when the grouping review or the re-group pass
