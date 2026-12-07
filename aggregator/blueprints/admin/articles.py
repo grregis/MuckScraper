@@ -329,11 +329,15 @@ def rate_article(article_id):
     label = request.form.get("label", "")
     scrape_status = request.form.get("scrape_status", "").strip() or None
     try:
+        from datetime import datetime
         from news_fetcher.outlet_bias_llm import get_article_bias_from_llm
-        bias_score = get_article_bias_from_llm(article.title, article.content)
-        if bias_score is not None:
-            article.bias_score = bias_score
-            db.session.commit()
+        # The model's reading is stored on its own; article.bias_score stays
+        # the outlet's rating, which the balance counts use.
+        lean, reason = get_article_bias_from_llm(article.title, article.content)
+        article.model_lean = lean
+        article.model_lean_reason = reason
+        article.model_lean_at = datetime.utcnow()
+        db.session.commit()
     except Exception as e:
         logger.error(f"Article rating error: {e}")
     return redirect_to_articles(label, scrape_status)

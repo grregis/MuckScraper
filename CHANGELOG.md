@@ -7,9 +7,11 @@ All notable changes to MuckScraper are documented here.
 ## [Unreleased]
 
 ### Upgrading
-- **Run `./install.sh` between fetches.** It applies two migrations, which only
-  add the `read_items` table (Mark as read) and an `author` column on Op/Ed
-  pieces. Nothing you configured changes.
+- **Run `./install.sh` between fetches.** It applies five migrations, which
+  only add a table (`read_items`, Mark as read), columns (Op/Ed `author`;
+  `articles.model_lean`, `model_lean_reason`, `model_lean_at`) and an index
+  (`articles.fetched_at`), and update the `outlet_bias.by_article` prompt where
+  it was never edited. Nothing you configured changes.
 
 ### Added
 - Bylines are shown: on the article page ("By ..."), beside each source on a
@@ -135,6 +137,11 @@ All notable changes to MuckScraper are documented here.
   `LEAN: 3` followed by a one-line reason, or as a bare number. A migration
   replaces the stored `outlet_bias.by_article` prompt only where it was never
   edited; run `./install.sh` to apply it.
+- Rate bias no longer overwrites the article's rating. An article's rating is
+  its outlet's (AllSides or the outlet's own rating), and that is what the
+  Left/Center/Right counts use; the model's reading of one article is now kept
+  apart in `model_lean` with its one-line reason, and shown on the article page
+  as "Model's read of this article".
 - An edition no longer drops a story as a "duplicate" of an unrelated one
   because two of their article titles look alike (a newsletter title covering
   two stories, or two events in one place); near-identical titles now also

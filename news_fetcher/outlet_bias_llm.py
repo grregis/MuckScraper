@@ -74,6 +74,15 @@ def _parse_bias_score(raw, label):
     return None
 
 
+def parse_lean_reason(raw):
+    """The one-line reason after "WHY:" in the article prompt's reply, or None."""
+    for line in (raw or "").splitlines():
+        if _WHY_LINE.match(line.strip()):
+            reason = _WHY_LINE.sub("", line.strip(), count=1).strip()
+            return reason[:500] or None
+    return None
+
+
 @observe()
 def get_outlet_bias_from_llm(outlet_name):
     """
@@ -101,7 +110,8 @@ def get_outlet_bias_from_llm(outlet_name):
 def get_article_bias_from_llm(title, content=None):
     """
     Ask the fast model to rate the political lean of one article from its
-    title and text. Returns an integer 1-5 or None if it can't determine.
+    title and text. Returns (score, reason): score an integer 1-5 or None if
+    it can't tell, reason the prompt's one-line WHY or None.
     """
     article_text = f"Title: {title}"
     if content:
@@ -110,7 +120,7 @@ def get_article_bias_from_llm(title, content=None):
 
     prompt = render_prompt("outlet_bias.by_article", article_text=article_text)
     if prompt is None:
-        return None
+        return None, None
 
     langfuse_context.update_current_observation(
         input=prompt,
@@ -121,4 +131,4 @@ def get_article_bias_from_llm(title, content=None):
         output=raw
     )
     logger.info(f"  The model rated article '{title[:60]}...': {raw}")
-    return _parse_bias_score(raw, title)
+    return _parse_bias_score(raw, title), parse_lean_reason(raw)

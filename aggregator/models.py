@@ -210,6 +210,13 @@ class Article(db.Model):
     copy_of_id = db.Column(db.Integer, db.ForeignKey("articles.id", ondelete="SET NULL"), nullable=True, index=True)
     copy_overlap = db.Column(db.Float, nullable=True)
     copy_checked_at = db.Column(db.DateTime, nullable=True)
+    # The model's reading of this one article ("Rate bias", 2026-12-06). Kept
+    # apart from bias_score, which is the outlet's rating copied at ingestion
+    # and is what balance counts use: one article never overrides its outlet.
+    # Groundwork for rating outlets from their articles (TODO, bias rework).
+    model_lean = db.Column(db.SmallInteger, nullable=True)          # 1-5
+    model_lean_reason = db.Column(db.Text, nullable=True)           # the WHY line
+    model_lean_at = db.Column(db.DateTime, nullable=True)
     search_vector = deferred(db.Column(TSVECTOR, db.Computed(ARTICLE_SEARCH_VECTOR_SQL, persisted=True)))
     title_vector = deferred(db.Column(TSVECTOR, db.Computed(ARTICLE_TITLE_VECTOR_SQL, persisted=True)))
 

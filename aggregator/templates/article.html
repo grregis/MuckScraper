@@ -378,6 +378,12 @@
 
             {{ bias_tag(article.outlet.bias_score if article.outlet else none) }}
         </div>
+        {% if article.model_lean_at %}
+        {% set lean_names = {1: 'Left', 2: 'Lean Left', 3: 'Center', 4: 'Lean Right', 5: 'Right'} %}
+        <div class="article-date model-lean" style="margin-top: 6px;" title="The AI model's reading of this one article. The outlet's rating above is what balance counts use.">
+            Model's read of this article: <strong>{{ lean_names.get(article.model_lean, "couldn't tell") }}</strong>{% if article.model_lean_reason %}: {{ article.model_lean_reason }}{% endif %}
+        </div>
+        {% endif %}
 
         {% if current_user.is_authenticated %}
         <div class="read-head">

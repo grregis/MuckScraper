@@ -38,7 +38,7 @@ class ArticleRatingPromptTests(unittest.TestCase):
 
         with mock.patch.object(bias, "render_prompt", side_effect=render), \
                 mock.patch.object(bias, "_ask_ollama", return_value=reply):
-            score = bias.get_article_bias_from_llm("A headline", content)
+            score, _reason = bias.get_article_bias_from_llm("A headline", content)
         return score, seen["article_text"]
 
     def test_model_reads_far_more_than_the_lede(self):
@@ -69,3 +69,46 @@ class PromptMigrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModelLeanIsKeptApartTests(unittest.TestCase):
+    """2026-12-06 (Regis): Rate bias stores the model's reading of the article
+    in model_lean / model_lean_reason and never overwrites bias_score, which is
+    the outlet's rating and what the balance counts use."""
+
+    def test_reason_line_is_read(self):
+        self.assertEqual(bias.parse_lean_reason("LEAN: 2\nWHY: Quotes only Democratic officials."),
+                         "Quotes only Democratic officials.")
+        self.assertIsNone(bias.parse_lean_reason("3"))
+
+    def test_button_keeps_the_outlets_rating(self):
+        import os
+        from flask.sessions import SecureCookieSessionInterface
+        from werkzeug.test import Client
+        from werkzeug.wrappers import Response
+        from aggregator import create_app, db
+        from aggregator.models import Article, Outlet, User
+        with mock.patch.dict(os.environ, {"DATABASE_URL": "sqlite://", "SECRET_KEY": "lean-test"}):
+            app = create_app()
+        app.config["WTF_CSRF_ENABLED"] = False
+        with app.app_context():
+            db.create_all()
+            outlet = Outlet(name="Daily", url="https://daily.example", description="x", bias_score=3)
+            user = User(username="s", email="s@example.com", role="scraper")
+            user.set_password("pw-pw-pw-pw")
+            db.session.add_all([outlet, user]); db.session.flush()
+            article = Article(title="A story", url="https://daily.example/a", outlet_id=outlet.id,
+                              bias_score=3, content="<p>text</p>")
+            db.session.add(article); db.session.commit()
+            aid, uid = article.id, user.id
+        cookie = SecureCookieSessionInterface().get_signing_serializer(app).dumps({"_user_id": str(uid), "_fresh": True})
+        client = Client(app, Response); client.set_cookie("session", cookie)
+        with mock.patch.object(bias, "get_article_bias_from_llm", return_value=(2, "Frames it as a win for one side.")):
+            client.post(f"/admin/rate-article/{aid}", base_url="http://localhost")
+        with app.app_context():
+            a = db.session.get(Article, aid)
+            self.assertEqual(a.bias_score, 3)
+            self.assertEqual(a.model_lean, 2)
+            self.assertEqual(a.model_lean_reason, "Frames it as a win for one side.")
+            self.assertIsNotNone(a.model_lean_at)
+            db.session.remove(); db.drop_all()
