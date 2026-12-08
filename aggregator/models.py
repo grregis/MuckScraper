@@ -620,3 +620,30 @@ class ReadItem(db.Model):
     story = db.relationship("Story")
     article = db.relationship("Article")
     user = db.relationship("User", backref=db.backref("read_items", lazy="dynamic", cascade="all, delete-orphan"))
+
+
+class FeedEntry(db.Model):
+    """A headline seen in a general RSS feed, stored minutes after it is
+    published and before anything scrapes it (news_fetcher/breaking_feed.py,
+    aggregator/breaking.py). Only the headline, link, outlet and time are kept;
+    no page is fetched and no model is called. `outlet_count`, `is_breaking`
+    and `cluster_id` are set by the poller: `cluster_id` is the first entry
+    that reported the same event, so an event shows once."""
+    __tablename__ = "feed_entries"
+    __table_args__ = (
+        db.Index("ix_feed_entries_published_at", "published_at"),
+        db.Index("ix_feed_entries_breaking", "is_breaking", "published_at"),
+    )
+
+    id            = db.Column(db.Integer, primary_key=True)
+    url           = db.Column(db.String(2000), nullable=False, unique=True)
+    link          = db.Column(db.String(2000), nullable=False)
+    title         = db.Column(db.String(500), nullable=False)
+    source_name   = db.Column(db.String(200), nullable=False)
+    feed_url      = db.Column(db.String(2000), nullable=True)
+    image_url     = db.Column(db.String(2000), nullable=True)
+    published_at  = db.Column(db.DateTime, nullable=False)
+    first_seen_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    outlet_count  = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+    is_breaking   = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    cluster_id    = db.Column(db.Integer, nullable=True)
