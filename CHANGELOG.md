@@ -4,18 +4,20 @@ All notable changes to MuckScraper are documented here.
  
 ---
 
-## [Unreleased]
+## [1.3.0] - 2026-12-08
 
 ### Upgrading
-- **Run `./install.sh` between fetches.** It applies five migrations, which
-  only add a table (`read_items`, Mark as read), columns (Op/Ed `author`;
-  `articles.model_lean`, `model_lean_reason`, `model_lean_at`) and an index
-  (`articles.fetched_at`), and update the `outlet_bias.by_article` prompt where
-  it was never edited. Nothing you configured changes.
-- **Run `./install.sh` between fetches.** It applies three migrations, which
-  only add the `read_items` table (Mark as read), an `author` column on Op/Ed
-  pieces and the `feed_entries` table (Breaking News). Nothing you configured
-  changes.
+- **Run `./install.sh` between fetches.** It rebuilds the images (one new
+  package, `nh3`, the faster HTML cleaner) and applies six migrations. All of
+  them only add: two tables (`read_items` for Mark as read, `feed_entries` for
+  Breaking News), columns (Op/Ed `author`; `articles.model_lean`,
+  `model_lean_reason`, `model_lean_at`), an index on `articles.fetched_at`, and
+  the updated `outlet_bias.by_article` prompt where you never edited it.
+  Nothing you configured changes.
+- **New optional settings**, all off or at safe defaults: `BREAKING_NEWS_ENABLED`
+  (default off), `BREAKING_POLL_MINUTES`, `BREAKING_MIN_OUTLETS`,
+  `BREAKING_SPAN_MINUTES`, and `GEMINI_TIMEOUT_SECONDS` (default 60). Breaking
+  News can also be switched on from Settings › Breaking News.
 
 ### Added
 - Breaking News polling, off by default. Settings › Breaking News (or

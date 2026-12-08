@@ -35,14 +35,14 @@ Most aggregators hand you a list of links. MuckScraper is built around stories, 
 ## Screenshots
 
 ### Headlines
-The latest published edition, with each story's Left / Center / Right coverage count and summary.
+The latest published edition, with each story's Left / Center / Right coverage count and summary. When several outlets report the same event at once, a Breaking News bar sits above it (optional, off by default).
 ![Headlines in light mode](screenshots/light_mode.png)
 
 ### Grouped Stories (dark mode)
 ![Grouped Stories in dark mode](screenshots/dark_mode.png)
 
 ### Multi-Source Story View
-One story, 88 articles from 20 outlets: the summary up top, then how the left, center and right are each covering it.
+One story, 37 articles from 19 outlets: the summary up top, then how the left, center and right are each covering it.
 ![Story Reader](screenshots/story_reader1.png)
 ![How each side is covering it](screenshots/story_reader2.png)
 
@@ -52,7 +52,7 @@ Columns are kept out of the news but linked to the story they argue about, filed
 ![Op/Ed page](screenshots/oped.png)
 
 ### Bias Tags
-Every card counts the left, center and right outlets covering the story; when one side trails, a button fetches more coverage from that side.
+Every card counts the left, center and right outlets covering the story; when one side trails, the card's menu fetches more coverage from that side.
 ![Bias Tags](screenshots/bias_tags1.png)
 ![Bias Tags](screenshots/bias_tags2.png)
 
@@ -61,6 +61,7 @@ Stories and articles in dense, sortable tables, filtered by time window, with Le
 ![Search](screenshots/search.png)
 
 ### Article Reader
+One article with its outlet, byline and leaning, how it was read, then its summary and analysis. Mark as read works here and on story cards.
 ![Article Reader](screenshots/article_reader1.png)
 ![Article Reader](screenshots/article_reader2.png)
 
@@ -94,6 +95,12 @@ muckscraper/
 │   ├── feed_export.py              # RSS 2.0 / JSON Feed output for the story lists
 │   ├── accounts.py                 # Account form validation (profile page, user admin)
 │   ├── oidc.py                     # Optional OpenID Connect sign-in (docs/OIDC.md)
+│   ├── oidc_logout.py              # Encrypted, time-limited ID tokens for optional provider sign-out
+│   ├── config_store.py             # Settings saved from the admin UI (LLM providers, source API keys)
+│   ├── secret_box.py               # Encrypts secrets saved in the database (CONFIG_ENCRYPTION_KEY)
+│   ├── feed_prefs.py               # Per-user feed defaults (what All / Grouped Stories open with)
+│   ├── reads.py                    # Mark as read: each reader's read stories and articles
+│   ├── breaking.py                 # Breaking News settings and the Headlines bar's events
 │   ├── navigation.py               # "Back to Feed" links that return to the list you came from
 │   ├── filters.py                  # Jinja filters and display helpers
 │   ├── constants.py                # Shared constants (AGGREGATORS; TOPICS is dead, topics are DB-backed)
@@ -109,6 +116,7 @@ muckscraper/
 │   ├── blueprints/
 │   │   ├── admin/                  # Admin and maintenance routes (package: articles, bulk_actions, config_crud, tools, ...)
 │   │   ├── auth.py                 # Sign-in (password or OIDC), sign-out, profile
+│   │   ├── reading.py              # Mark read / unread and the Recently read page
 │   │   └── public.py               # Public reader routes
 │   ├── static/                     # Shared static assets (css/theme.css holds the colour tokens)
 │   └── templates/                  # Jinja templates
@@ -129,8 +137,12 @@ muckscraper/
 │   ├── copy_detector.py            # Marks copied articles (wire copies) within a story
 │   ├── opinion_linker.py           # Links Op/Ed columns to stories, writes opinion roundups
 │   ├── scheduler.py                # Scheduled fetch runner
+│   ├── backfill.py                 # Fills in summaries and reports for older stories (Settings › LLM providers)
+│   ├── breaking_feed.py            # Breaking News: polls the RSS feeds for headlines (opt-in)
+│   ├── saved_settings.py           # Settings saved from the admin UI, overriding the environment
 │   ├── scraper.py                  # Scrape pipeline and fallback logic
 │   ├── story_grouper.py            # Story clustering logic
+│   ├── recent_pool.py              # In-memory pool of the week's stories that new articles are matched against
 │   ├── summarizer.py               # Story and article summaries
 │   ├── topic_classifier.py         # Topic classification helpers
 │   ├── headline_generator.py       # AI headline generation for grouped stories
@@ -139,7 +151,7 @@ muckscraper/
 │   ├── backfill_images.py          # Utility: backfill missing story images
 │   ├── cleanup_duplicates.py       # Utility: deduplicate articles and stories
 │   └── merge_outlets.py            # Legacy script; use Merge Outlets in Admin Tools instead
-├── tests/                          # Automated tests
+├── tests/                          # Automated tests (SQLite); run_pg_tests.sh runs the Postgres-only ones in a throwaway container
 ├── screenshots/                    # Images used in this README
 ├── boot.sh                         # Docker app entrypoint
 ├── install.sh                      # First-time setup and upgrades
@@ -285,6 +297,7 @@ An optional, read-only [MCP](https://modelcontextprotocol.io) server lets an AI 
 - Carry-over logic for underfilled editions
 - Publish-time duplicate-story filtering for same-event headline candidates
 - At most two stories from one running story per edition, so one big scandal can't fill the page
+- Breaking News bar on Headlines (opt-in): events three or more outlets report within 90 minutes, before the next edition
 
 ### News fetching
 - Scheduled multi-topic fetches
@@ -294,6 +307,7 @@ An optional, read-only [MCP](https://modelcontextprotocol.io) server lets an AI 
 - Outlets without a working feed can come in through Google News search feeds; links are resolved to the publisher's own URL before anything is stored
 - Duplicate article detection by URL and normalized title/outlet checks
 - Copied articles (wire copies, one outlet running another's piece) marked and not counted as extra sources
+- Bylines kept for articles and Op/Ed columns, cleaned of wire credits and job titles, and shown on article and story pages
 - Junk filtered before storage: betting picks, fantasy advice, roundups, editorial cartoons, plus your own source and title blocks
 - Full-text search across articles and stories in Postgres, always current (no index to rebuild), with prefix and typo matching for as-you-type search
 
@@ -310,6 +324,7 @@ An optional, read-only [MCP](https://modelcontextprotocol.io) server lets an AI 
 - LLM-assisted borderline match handling
 - AI story headlines for grouped stories
 - Story summaries and deeper reports
+- Backfill that fills in summaries and reports for older stories in the background, optionally continuing after each run
 - Per-article summaries and deep analysis for edition articles; optionally (`ANALYZE_ALL_STORIES=true`, or the switch on Settings › LLM providers) for every story on every run, at about 30-40 extra minutes a run
 - Op/Ed kept apart from the news: its own page, opinion RSS feeds, columns linked to the stories they argue about, and a short opinion roundup per story
 - Stable-story skipping so unchanged stories do not keep reprocessing
@@ -320,6 +335,7 @@ An optional, read-only [MCP](https://modelcontextprotocol.io) server lets an AI 
 - Search page with sortable Stories and Articles tables and custom date ranges
 - Back to Feed returns to the card or search row you left
 - Relative timestamps ("3 hours ago") with the exact local time on hover
+- Mark as read, per reader: read stories drop off your Headlines, with a Recently read page to bring them back
 - Light and dark themes
 - Reader, Scraper and Admin accounts, and optional public read-only access
 - RSS 2.0 and JSON Feed for Headlines, All Stories and Grouped Stories (add `.rss` or `.json` to the page address); feeds keep the page's topic, time range and search filters
