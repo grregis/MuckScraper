@@ -2,7 +2,7 @@
 Breaking News.
 
 Revision ID: b6d1f3a8c5e2
-Revises: f2c4a6e8b1d3
+Revises: b4e7a1c9d2f5
 Create Date: 2026-12-06
 
 Nothing reads or fills it until Breaking News is switched on in Settings.
@@ -11,7 +11,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = 'b6d1f3a8c5e2'
-down_revision = 'f2c4a6e8b1d3'
+down_revision = 'b4e7a1c9d2f5'
 branch_labels = None
 depends_on = None
 
