@@ -3,7 +3,7 @@ from collections import OrderedDict
 from datetime import datetime, timedelta
 from flask import Blueprint, render_template, request, redirect, url_for, jsonify, Response
 from flask_login import current_user
-from aggregator import feed_prefs, reads
+from aggregator import breaking, feed_prefs, reads
 from aggregator import story_analysis
 from aggregator.feed_export import (
     render_feed_or_template,
@@ -117,21 +117,50 @@ def headlines_feed():
 
     total_pages = max(1, (total_stories + per_page - 1) // per_page)
 
+    is_past_edition = bool(newest_edition and latest_edition and latest_edition.id != newest_edition.id)
     return render_feed_or_template(
         "headlines_feed.html",
+        **({} if is_past_edition or wants_feed else _breaking_context()),
         stories=stories,
         hidden_read=hidden_read,
         feed_title=f"MuckScraper — {edition_label}",
         feed_description="Curated top stories and balanced coverage from MuckScraper",
         edition_label=edition_label,
         edition=latest_edition,
-        is_past_edition=bool(newest_edition and latest_edition and latest_edition.id != newest_edition.id),
+        is_past_edition=is_past_edition,
         opinion_count=len(published_edition_opinion_cards(latest_edition)) if latest_edition else 0,
         page=page,
         total_pages=total_pages,
         topics=Topic.query.filter_by(is_active=True).order_by(Topic.sort_order).all(),
         active_nav="headlines",
     )
+
+
+def _age_label(published, now):
+    """"4m" or "2h": how long ago a headline was published."""
+    minutes = int((now - published).total_seconds() // 60)
+    if minutes < 60:
+        return f"{max(1, minutes)}m"
+    return f"{minutes // 60}h"
+
+
+def _breaking_context():
+    """Template values for the Breaking News bar (_breaking_bar.html)."""
+    now = datetime.utcnow()
+    return {"breaking_on": breaking.enabled(),
+            "breaking_rows": [{"entry": entry, "age": _age_label(entry.published_at, now)}
+                              for entry in breaking.bar_entries(now=now)]}
+
+
+@public.route("/headlines/breaking")
+@public_or_login_fragment
+def breaking_bar():
+    """The Breaking News bar alone, for Headlines to refresh in place. Empty
+    when nothing is breaking."""
+    context = _breaking_context()
+    if not context["breaking_rows"]:
+        return ""
+    return render_template("_breaking_bar.html", **context)
 
 
 @public.route("/headlines/opinion")
