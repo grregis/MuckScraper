@@ -26,8 +26,11 @@ def tools_page():
     fetch_ops = [op for op in running_ops if op["kind"] == "fetch"]
     other_ops = [op for op in running_ops if op["kind"] == "other"]
 
+    from aggregator import version
+
     return render_template(
         "admin_tools.html",
+        version_status=version.status(),
         auto_article_deep_analysis_enabled=auto_deep,
         containers=_list_containers(),
         container_service_order=CONTAINER_SERVICE_NAMES,
@@ -49,6 +52,20 @@ def toggle_auto_article_deep_analysis():
     enabled = request.form.get("enabled") == "true"
     _save_json_setting(AUTO_ARTICLE_DEEP_ANALYSIS_SETTING_KEY, enabled)
     logger.info(f"[Settings] auto_article_deep_analysis_enabled set to {enabled}")
+    return redirect(url_for("admin.tools_page"))
+
+
+@admin.route("/version-check", methods=["POST"])
+@role_required(ROLE_ADMIN)
+def toggle_version_check():
+    """Switch the daily new-release check on or off (aggregator/version.py).
+    Switching it on also runs a check straight away."""
+    from aggregator import version
+    enabled = request.form.get("enabled") == "true"
+    version.set_enabled(enabled)
+    logger.info("[Settings] version check set to %s", enabled)
+    if enabled:
+        version.run_check()
     return redirect(url_for("admin.tools_page"))
 
 

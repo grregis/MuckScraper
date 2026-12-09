@@ -4,6 +4,21 @@ All notable changes to MuckScraper are documented here.
  
 ---
 
+## [Unreleased]
+
+### Added
+- Admin Tools shows the version you're running, and once a day the scheduler
+  checks GitHub for a newer release and says so there, with a link to its
+  release notes. The check is one anonymous request to GitHub's public API;
+  nothing about your install is sent. It is on by default: switch it off on
+  Admin Tools or with `VERSION_CHECK=false` in `.env`.
+- Admin Tools warns when the code has database migrations that haven't been
+  applied (a `git pull` without `./install.sh`), and the scheduler logs it at
+  start. No network involved.
+- Live search in the shared search box (#35, thanks @bballdavis): results
+  appear as you type, grouped into stories and articles, with keyboard
+  navigation; Enter still runs the full search.
+
 ## [1.3.0] - 2026-12-08
 
 ### Upgrading

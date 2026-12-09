@@ -1338,6 +1338,40 @@ if __name__ == "__main__":
         coalesce=True,
     )
 
+    # New-release check (aggregator/version.py): once a day, first two
+    # minutes after start. Off when switched off on Admin Tools or with
+    # VERSION_CHECK=false. Also say in the log when migrations are waiting.
+    def check_version():
+        from aggregator import version
+        with app.app_context():
+            try:
+                version.run_check()
+            except Exception:
+                db.session.rollback()
+                logging.exception("[Version] Release check failed")
+
+    with app.app_context():
+        try:
+            from aggregator import version
+            migrations = version.migration_state()
+            if migrations["state"] == "behind":
+                logging.warning(
+                    "[Version] The database is behind the code's migrations (%s < %s): run ./install.sh",
+                    ", ".join(migrations["database"]), ", ".join(migrations["code"]))
+        except Exception:
+            db.session.rollback()
+
+    scheduler.add_job(
+        check_version,
+        trigger=IntervalTrigger(hours=24),
+        next_run_time=datetime.now(timezone.utc) + timedelta(minutes=2),
+        id="version_check",
+        name="Version check",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+
     logging.info(
         "Scheduler running with %s scheduled run(s) in %s: %s",
         len(schedule_snapshot),

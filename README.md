@@ -101,6 +101,7 @@ muckscraper/
 │   ├── feed_prefs.py               # Per-user feed defaults (what All / Grouped Stories open with)
 │   ├── reads.py                    # Mark as read: each reader's read stories and articles
 │   ├── breaking.py                 # Breaking News settings and the Headlines bar's events
+│   ├── version.py                  # Version number, daily new-release check, pending-migration check
 │   ├── navigation.py               # "Back to Feed" links that return to the list you came from
 │   ├── filters.py                  # Jinja filters and display helpers
 │   ├── constants.py                # Shared constants (AGGREGATORS; TOPICS is dead, topics are DB-backed)
@@ -268,6 +269,13 @@ git pull
 `install.sh` rebuilds the images and applies any database migrations. Read the
 release's `CHANGELOG.md` entry first. To run only the migrations:
 `docker compose exec app flask db upgrade`.
+
+Admin Tools shows the version you're running and, once a day, whether a newer
+release is out. That check is one anonymous request to GitHub's public API
+(nothing about your install is sent); switch it off on Admin Tools or with
+`VERSION_CHECK=false` in `.env`. Admin Tools also warns when the code has
+migrations the database hasn't had yet, for a `git pull` without
+`./install.sh`. That warning needs no network.
 
 **Upgrading within a major version (e.g. `1.x` → `1.y`) never breaks your
 stored config or customizations** — topics, RSS feeds, prompts, scheduled
