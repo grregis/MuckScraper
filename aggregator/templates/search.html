@@ -2,6 +2,7 @@
 {% from 'account_menu.html' import account_menu with context %}
 {% from 'icons.html' import icon, theme_toggle_label %}
 {% from 'pagination.html' import pager %}
+{% from '_per_page.html' import per_page_links %}
 
 {% block head %}
     <meta charset="utf-8">
@@ -135,6 +136,10 @@
         }
 
         .summary-line { font-size: 12px; color: var(--text-faint); margin: 6px 2px 10px; }
+        .summary-line .per-page { float: right; margin-left: 12px; }
+        .summary-line .per-page a { color: var(--accent-text); text-decoration: none; padding: 0 2px; }
+        .summary-line .per-page a:hover { text-decoration: underline; }
+        .summary-line .per-page strong { color: var(--text); padding: 0 2px; }
 
         .table-wrap {
             background: var(--surface);
@@ -283,6 +288,7 @@
         <form method="get" action="{{ url_for('admin.search_page') }}" class="directory-form" id="directory-form" role="search">
             <input type="hidden" name="tab" value="{{ tab }}">
             {% if sort_key %}<input type="hidden" name="sort" value="{{ sort_key }}"><input type="hidden" name="dir" value="{{ sort_dir }}">{% endif %}
+            {% if per_page != 25 %}<input type="hidden" name="per" value="{{ per_page }}">{% endif %}
             <input type="search" name="q" value="{{ q }}" autocomplete="off" id="directory-filter"
                    placeholder="{{ 'Filter outlets by name…' if tab == 'outlets' else 'Filter journalists by name…' }}"
                    aria-label="{{ 'Filter outlets by name' if tab == 'outlets' else 'Filter journalists by name' }}">
@@ -292,6 +298,7 @@
         <form method="get" action="{{ url_for('admin.search_page') }}" class="search-form">
             <input type="hidden" name="tab" value="{{ tab }}">
             {% for key, value in (filter_args or {}).items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+            {% if per_page != 25 %}<input type="hidden" name="per" value="{{ per_page }}">{% endif %}
             <input type="text" name="q" value="{{ q }}" placeholder="{{ 'Search story titles, headlines, summaries, article titles…' if tab == 'stories' else 'Search article titles, outlets, sources…' }}">
             <select name="range" aria-label="Time range">
                 {% for value, label in time_ranges %}
@@ -318,6 +325,7 @@
         {% endif %}
 
         <div class="summary-line">
+            {{ per_page_links(per_page) }}
             {{ '{:,}'.format(total) }} {{ 'stories' if tab == 'stories' else 'articles' }}
             {% if q %}matching “{{ q }}”{% endif %}
             {% if window.range == 'all' %}· all time{% elif window.range == 'custom' %}· {{ window.start }} to {{ window.end }}{% else %}· last {{ {'24h': '24 hours', '7d': '7 days', '30d': '30 days'}[window.range] }}{% endif %}

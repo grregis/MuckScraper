@@ -2,12 +2,13 @@
     _directory_page). Rendered inside search.html, and alone when the filter
     box fetches it as you type (X-Directory-Fragment header). -#}
 {% from 'pagination.html' import pager %}
+{% from '_per_page.html' import per_page_links %}
 <div id="directory-list">
     <nav class="letters" aria-label="Jump to letter">
-        <a href="{{ url_for('admin.search_page', tab=tab, sort=sort_key, dir=sort_dir if sort_key else None) }}" class="letter {{ 'active' if not letter and not q }}">All</a>
+        <a href="{{ url_for('admin.search_page', tab=tab, sort=sort_key, dir=sort_dir if sort_key else None, per=per_page if per_page != 25 else None) }}" class="letter {{ 'active' if not letter and not q }}">All</a>
         {%- for key, count in letters %}
         {%- if count %}
-        <a href="{{ url_for('admin.search_page', tab=tab, letter=key, sort=sort_key, dir=sort_dir if sort_key else None) }}" class="letter {{ 'active' if letter == key }}" title="{{ '{:,}'.format(count) }}">{{ key }}</a>
+        <a href="{{ url_for('admin.search_page', tab=tab, letter=key, sort=sort_key, dir=sort_dir if sort_key else None, per=per_page if per_page != 25 else None) }}" class="letter {{ 'active' if letter == key }}" title="{{ '{:,}'.format(count) }}">{{ key }}</a>
         {%- else %}
         <span class="letter empty-letter" aria-disabled="true">{{ key }}</span>
         {%- endif %}
@@ -15,6 +16,7 @@
     </nav>
 
     <div class="summary-line">
+        {{ per_page_links(per_page) }}
         {{ '{:,}'.format(total) }} {{ 'outlet' if tab == 'outlets' else 'journalist' }}{{ '' if total == 1 else 's' }}
         {%- if q %} matching “{{ q }}”{% elif letter %} under {{ letter }}{% endif %}
         {%- if q or letter %} of {{ '{:,}'.format(all_total) }}{% endif %}

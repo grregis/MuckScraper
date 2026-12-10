@@ -1,0 +1,12 @@
+{#- "Show 25 · 50 · 100" on the Search page (search_page.py, PER_PAGE_OPTIONS).
+    Each link keeps the page's other parameters and goes back to page 1. -#}
+{% macro per_page_links(per_page) -%}
+{%- set args = request.args.to_dict() -%}
+{%- set _ = args.pop('page', None) -%}
+{%- set _ = args.pop('per', None) -%}
+<span class="per-page">Show
+{%- for n in (25, 50, 100) %}
+{% if n == per_page %}<strong aria-current="true">{{ n }}</strong>{% else %}<a href="{{ url_for(request.endpoint, per=n, **args) }}">{{ n }}</a>{% endif %}{% if not loop.last %} ·{% endif %}
+{%- endfor %}
+</span>
+{%- endmacro %}

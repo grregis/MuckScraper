@@ -272,3 +272,44 @@ def test_directory_sort_links_keep_the_filter_and_order_the_rows(app):
     assert "sort=articles&amp;dir=asc" in filtered and "q=o" in filtered
     # Unknown sort keys fall back to A to Z.
     assert "A to Z" in _get(client, tab="outlets", sort="bogus")
+
+
+# Rows a page -----------------------------------------------------------------
+
+def test_per_page_choice():
+    from werkzeug.datastructures import MultiDict
+    assert sp.per_page_choice(MultiDict()) == 25
+    assert sp.per_page_choice(MultiDict({"per": "50"})) == 50
+    assert sp.per_page_choice(MultiDict({"per": "100"})) == 100
+    assert sp.per_page_choice(MultiDict({"per": "7"})) == 25
+    assert sp.per_page_choice(MultiDict({"per": "lots"})) == 25
+
+
+def test_per_page_on_articles_and_directories(app):
+    from aggregator import db
+    from aggregator.models import Article, Outlet
+    outlet = Outlet(name="Many Pieces")
+    db.session.add(outlet)
+    db.session.flush()
+    for n in range(60):
+        db.session.add(Article(title=f"Piece {n}", url=f"https://example.test/p{n}", source="Many Pieces",
+                               outlet_id=outlet.id, author=f"Writer {n:02d} Person", date=NEW, fetched_at=NEW))
+    db.session.commit()
+    client = _client(app)
+    default = _get(client, tab="articles", range="all")
+    assert default.count('<tr id="article-') == 25 and "<strong aria-current=\"true\">25</strong>" in default
+    fifty = _get(client, tab="articles", range="all", per=50)
+    assert fifty.count('<tr id="article-') == 50
+    # Sort links and the other search tabs keep the choice; page 2 has the rest.
+    assert "per=50" in fifty.split('class="results"')[1].split("</thead>")[0]
+    assert _get(client, tab="articles", range="all", per=50, page=2).count('<tr id="article-') == 10
+    journalists = _get(client, tab="journalists", per=100)
+    assert journalists.count('<td class="col-title"><a') == 60
+    assert _get(client, tab="journalists").count('<td class="col-title"><a') == 25
+
+
+def test_directory_tabs_do_not_take_the_search_text(app):
+    _seed()
+    html = _get(_client(app), tab="stories", q="trump", range="all")
+    tabs = html.split('<nav class="tabs">')[1].split("</nav>")[0]
+    assert 'tab=journalists"' in tabs and "q=trump&amp;tab=journalists" not in tabs and "tab=journalists&amp;q=" not in tabs

@@ -44,11 +44,17 @@ logger = logging.getLogger(__name__)
 
 SEARCH_TABS = ("stories", "articles", "outlets", "journalists")
 DIRECTORY_TABS = ("outlets", "journalists")
-DIRECTORY_PER_PAGE = 200
 DIRECTORY_CACHE_SECONDS = 120
 LETTERS = [chr(code) for code in range(ord("A"), ord("Z") + 1)] + ["#"]
 COVERAGE_SUFFIX = " coverage"
-SEARCH_PER_PAGE = 50
+SEARCH_PER_PAGE = 25
+# Rows a page, chosen with ?per= (Regis, 2026-12-10); the same on every tab.
+PER_PAGE_OPTIONS = (25, 50, 100)
+
+
+def per_page_choice(args):
+    value = args.get("per", type=int)
+    return value if value in PER_PAGE_OPTIONS else SEARCH_PER_PAGE
 SEARCH_CANDIDATE_LIMIT = 1000
 # Bias buckets: the same thresholds as story_bias_totals() in admin/_shared.py,
 # so the Left / Center / Right columns agree with the grouped view. Keep them in step.
@@ -641,8 +647,9 @@ def search_page():
         tab = "stories"
     text_query = args.get("q", "").strip() or None
     page = max(1, args.get("page", 1, type=int) or 1)
+    per_page = per_page_choice(args)
     if tab in DIRECTORY_TABS:
-        return _directory_page(tab, text_query, page)
+        return _directory_page(tab, text_query, page, per_page)
     window = _resolve_window(args)
     filters = _article_filters(args) if tab == "articles" else {}
 
@@ -659,6 +666,8 @@ def search_page():
         base_args.update(start=window["start"], end=window["end"])
     if text_query:
         base_args["q"] = text_query
+    if per_page != SEARCH_PER_PAGE:
+        base_args["per"] = per_page
     filter_args = _filter_args(filters)
 
     degraded = False
@@ -684,8 +693,9 @@ def search_page():
 
     def load_rows(page_number):
         if tab == "stories":
-            return _story_rows(candidate_ids, window, sort_key, descending, page_number, text_query)
-        return _article_rows(candidate_ids, window, sort_key, descending, page_number, text_query, filters=filters)
+            return _story_rows(candidate_ids, window, sort_key, descending, page_number, text_query, per_page=per_page)
+        return _article_rows(candidate_ids, window, sort_key, descending, page_number, text_query,
+                             per_page=per_page, filters=filters)
 
     rows, pagination = load_rows(page)
     if pagination.pages and page > pagination.pages:
@@ -693,12 +703,10 @@ def search_page():
         page = pagination.pages
         rows, pagination = load_rows(page)
 
+    per_arg = {"per": per_page} if per_page != SEARCH_PER_PAGE else {}
     tab_urls = {
-        key: url_for(
-            "admin.search_page",
-            tab=key,
-            **{k: v for k, v in base_args.items()},
-        )
+        # The directories don't take the search's text or window.
+        key: url_for("admin.search_page", tab=key, **(per_arg if key in DIRECTORY_TABS else base_args))
         for key in SEARCH_TABS
     }
 
@@ -714,6 +722,7 @@ def search_page():
         filter_chip=_filter_chip(filters, base_args),
         filter_args=filter_args,
         rows=rows,
+        per_page=per_page,
         page=pagination.page,
         total_pages=pagination.pages,
         total=pagination.total,
@@ -806,7 +815,7 @@ def sort_directory(entries, key, descending):
     return sorted(present, key=value, reverse=descending) + missing
 
 
-def _directory_page(tab, text_query, page):
+def _directory_page(tab, text_query, page, per_page=SEARCH_PER_PAGE):
     """The Outlets or Journalists tab: an alphabetical list, a letter at a time
     or narrowed by `q`. With the X-Directory-Fragment header it returns just
     the list, for the filter box's live update."""
@@ -824,6 +833,8 @@ def _directory_page(tab, text_query, page):
     if sort_key:
         shown = sort_directory(shown, sort_key, descending)
     keep = {k: v for k, v in (("q", text_query), ("letter", None if text_query else letter)) if v}
+    if per_page != SEARCH_PER_PAGE:
+        keep["per"] = per_page
     header = []
     for key, label, numeric, default_dir in columns:
         active = key == sort_key or (sort_key is None and key == "name" and not text_query)
@@ -834,9 +845,9 @@ def _directory_page(tab, text_query, page):
             "href": url_for("admin.search_page", tab=tab, sort=key, dir=next_dir, **keep),
             "arrow": ("▼" if is_desc else "▲") if active else "",
         })
-    total_pages = max(1, -(-len(shown) // DIRECTORY_PER_PAGE))
+    total_pages = max(1, -(-len(shown) // per_page))
     page = min(page, total_pages)
-    start = (page - 1) * DIRECTORY_PER_PAGE
+    start = (page - 1) * per_page
     letter_counts = {}
     for entry in entries:
         letter_counts[entry["letter"]] = letter_counts.get(entry["letter"], 0) + 1
@@ -845,7 +856,8 @@ def _directory_page(tab, text_query, page):
         q=text_query or "",
         letter=None if text_query else letter,
         letters=[(key, letter_counts.get(key, 0)) for key in LETTERS],
-        entries=shown[start:start + DIRECTORY_PER_PAGE],
+        entries=shown[start:start + per_page],
+        per_page=per_page,
         columns=header,
         sort_key=sort_key,
         sort_dir="desc" if descending else "asc",
@@ -858,7 +870,8 @@ def _directory_page(tab, text_query, page):
         return render_template("_search_directory.html", **context)
     return render_template(
         "search.html",
-        tab_urls={key: url_for("admin.search_page", tab=key) for key in SEARCH_TABS},
+        tab_urls={key: url_for("admin.search_page", tab=key, **({"per": per_page} if per_page != SEARCH_PER_PAGE else {}))
+                  for key in SEARCH_TABS},
         topics=Topic.query.filter_by(is_active=True).order_by(Topic.sort_order).all(),
         active_nav="search",
         **context,
