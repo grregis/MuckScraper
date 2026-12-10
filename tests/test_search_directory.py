@@ -151,6 +151,8 @@ def test_directory_pages_letter_filter_and_list_only_fragment(app):
     client = _client(app)
     html = _get(client, tab="journalists")
     assert "Jane Doe" in html and "CNN coverage" in html and "Filter journalists by name" in html
+    # A coverage entry's Outlets column names its outlet, like everyone else's.
+    assert "No byline" not in html and ">CNN</td>" in html
     by_letter = _get(client, tab="journalists", letter="E")
     assert "Émile Zola" in by_letter and "Jane Doe" not in by_letter
     filtered = _get(client, tab="journalists", q="doe")

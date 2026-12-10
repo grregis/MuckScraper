@@ -39,7 +39,7 @@
                     {% if tab == 'outlets' %}
                     {% set chip_label, chip_tooltip, chip_class = entry.bias_chip %}<td class="col-num"><span class="bias {{ chip_class }}" title="{{ chip_tooltip }}" aria-label="{{ chip_tooltip }}">{{ chip_label }}</span></td>
                     {% else %}
-                    <td class="col-outlet">{% if entry.kind == 'coverage' %}No byline{% else %}{{ entry.outlets[:3]|join(', ') }}{% if entry.outlets|length > 3 %} and {{ entry.outlets|length - 3 }} more{% endif %}{% endif %}</td>
+                    <td class="col-outlet">{{ entry.outlets[:3]|join(', ') }}{% if entry.outlets|length > 3 %} and {{ entry.outlets|length - 3 }} more{% endif %}</td>
                     {% endif %}
                     <td class="col-num">{{ '{:,}'.format(entry.articles) }}</td>
                     <td class="col-date">{{ entry.latest | local_datetime }}</td>
