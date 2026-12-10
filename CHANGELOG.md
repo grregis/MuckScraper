@@ -15,6 +15,15 @@ All notable changes to MuckScraper are documented here.
 - Admin Tools warns when the code has database migrations that haven't been
   applied (a `git pull` without `./install.sh`), and the scheduler logs it at
   start. No network involved.
+- Search has Outlets and Journalists tabs: every outlet and every byline
+  name, A to Z, with letter links and a filter that narrows the list as you
+  type. A journalist is a name, whoever they were writing for, and each name
+  in a shared byline counts for that journalist. Each entry opens the
+  Articles tab limited to it. An outlet's articles with no byline are listed
+  as "<Outlet> coverage"; articles from before this install recorded bylines
+  show a dash and aren't listed. The Articles table gains a Byline column, and
+  bylines and outlets link to their lists. Migration `d5a9c3e1b7f2` adds an
+  index on `articles.author`: run `./install.sh`.
 - Live search in the shared search box (#35, thanks @bballdavis): results
   appear as you type, grouped into stories and articles, with keyboard
   navigation; Enter still runs the full search.

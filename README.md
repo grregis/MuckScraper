@@ -340,7 +340,8 @@ An optional, read-only [MCP](https://modelcontextprotocol.io) server lets an AI 
 ### Reading and search
 - Headlines, Grouped Stories (two or more articles) and All Stories views, with topic filters
 - Time windows (24 hours, 7 days, 30 days, all time) on the story lists and search
-- Search page with sortable Stories and Articles tables and custom date ranges
+- Search page with sortable Stories and Articles tables and custom date ranges; the Articles table has a Byline column
+- Outlets and Journalists lists on the Search page: every outlet and every byline name, A to Z with letter links and a filter that narrows as you type; each opens that outlet's or journalist's articles, whoever they were writing for. Articles with no byline are listed as "<Outlet> coverage"
 - Back to Feed returns to the card or search row you left
 - Relative timestamps ("3 hours ago") with the exact local time on hover
 - Mark as read, per reader: read stories drop off your Headlines, with a Recently read page to bring them back

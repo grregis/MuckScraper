@@ -1,0 +1,55 @@
+{#- The Outlets / Journalists list on the Search page (search_page.py,
+    _directory_page). Rendered inside search.html, and alone when the filter
+    box fetches it as you type (X-Directory-Fragment header). -#}
+{% from 'pagination.html' import pager %}
+<div id="directory-list">
+    <nav class="letters" aria-label="Jump to letter">
+        <a href="{{ url_for('admin.search_page', tab=tab) }}" class="letter {{ 'active' if not letter and not q }}">All</a>
+        {%- for key, count in letters %}
+        {%- if count %}
+        <a href="{{ url_for('admin.search_page', tab=tab, letter=key) }}" class="letter {{ 'active' if letter == key }}" title="{{ '{:,}'.format(count) }}">{{ key }}</a>
+        {%- else %}
+        <span class="letter empty-letter" aria-disabled="true">{{ key }}</span>
+        {%- endif %}
+        {%- endfor %}
+    </nav>
+
+    <div class="summary-line">
+        {{ '{:,}'.format(total) }} {{ 'outlet' if tab == 'outlets' else 'journalist' }}{{ '' if total == 1 else 's' }}
+        {%- if q %} matching “{{ q }}”{% elif letter %} under {{ letter }}{% endif %}
+        {%- if q or letter %} of {{ '{:,}'.format(all_total) }}{% endif %}
+        · all time, A to Z
+        {%- if tab == 'journalists' %} · articles with no byline are listed as “&lt;Outlet&gt; coverage”{% endif %}
+    </div>
+
+    <div class="table-wrap">
+        <table class="results directory">
+            <thead>
+                <tr>
+                    <th class="col-title">{{ 'Outlet' if tab == 'outlets' else 'Journalist' }}</th>
+                    {% if tab == 'outlets' %}<th class="col-num">Leaning</th>{% else %}<th class="col-outlet">Outlets</th>{% endif %}
+                    <th class="col-num">Articles</th>
+                    <th class="col-date">Latest article</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for entry in entries %}
+                <tr>
+                    <td class="col-title"><a href="{{ url_for('admin.search_page', tab='articles', range='all', **entry.link) }}" class="{{ 'coverage' if entry.kind == 'coverage' }}">{{ entry.name }}</a></td>
+                    {% if tab == 'outlets' %}
+                    {% set chip_label, chip_tooltip, chip_class = entry.bias_chip %}<td class="col-num"><span class="bias {{ chip_class }}" title="{{ chip_tooltip }}" aria-label="{{ chip_tooltip }}">{{ chip_label }}</span></td>
+                    {% else %}
+                    <td class="col-outlet">{% if entry.kind == 'coverage' %}No byline{% else %}{{ entry.outlets[:3]|join(', ') }}{% if entry.outlets|length > 3 %} and {{ entry.outlets|length - 3 }} more{% endif %}{% endif %}</td>
+                    {% endif %}
+                    <td class="col-num">{{ '{:,}'.format(entry.articles) }}</td>
+                    <td class="col-date">{{ entry.latest | local_datetime }}</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="4" class="empty">{% if q %}No {{ tab }} match “{{ q }}”.{% else %}Nothing listed yet.{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if total_pages > 1 %}{{ pager(page, total_pages) }}{% endif %}
+</div>

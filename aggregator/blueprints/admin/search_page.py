@@ -3,13 +3,27 @@
 Two tabs share one query box and one time window:
 - Stories: a story matches when any of its articles is in the window (the same
   rule as the story listings). Counts cover all of the story's articles.
-- Articles: an article matches on its own publish date.
+- Articles: an article matches on its own publish date. It can also be limited
+  to one journalist (`author=`, the exact byline), one outlet (`outlet=<id>`),
+  or an outlet's unbylined articles (`outlet=<id>&nobyline=1`).
+
+Two more tabs are directories rather than searches (Regis, 2026-12-10):
+Outlets and Journalists, all time, alphabetical, with A-Z links and a filter
+that narrows the list as you type. A journalist is a byline name, whoever they
+were writing for; an outlet's articles with no byline are listed among the
+journalists as "<Outlet> coverage". Each entry opens the Articles tab limited
+to it. Articles fetched before bylines were recorded at all (bylines_since())
+and still without one show a dash and are left out of the list: for them "no
+byline" means "not known", not "unsigned".
 
 Text queries go through Postgres full-text search, capped at SEARCH_CANDIDATE_LIMIT hits, and
 the exact window is then applied in SQL. Without a query the tables are browsed
 straight from SQL.
 """
 import logging
+import re
+import time
+import unicodedata
 from datetime import datetime, timedelta
 
 from flask import jsonify, render_template, request, url_for
@@ -20,7 +34,7 @@ from sqlalchemy.orm import aliased
 from aggregator import db
 from aggregator.article_signals import bias_bucket_for_score
 from aggregator.display_time import local_day_end_utc, local_day_start_utc, short_datetime
-from aggregator.models import Article, Outlet, Story, Topic, story_topics
+from aggregator.models import AppSetting, Article, Outlet, Story, Topic, story_topics
 from aggregator.search import SearchUnavailableError, search_article_ids, search_story_ids
 
 from . import admin
@@ -28,7 +42,12 @@ from .articles import DEFAULT_TIME_RANGE, TIME_RANGES
 
 logger = logging.getLogger(__name__)
 
-SEARCH_TABS = ("stories", "articles")
+SEARCH_TABS = ("stories", "articles", "outlets", "journalists")
+DIRECTORY_TABS = ("outlets", "journalists")
+DIRECTORY_PER_PAGE = 200
+DIRECTORY_CACHE_SECONDS = 120
+LETTERS = [chr(code) for code in range(ord("A"), ord("Z") + 1)] + ["#"]
+COVERAGE_SUFFIX = " coverage"
 SEARCH_PER_PAGE = 50
 SEARCH_CANDIDATE_LIMIT = 1000
 # Bias buckets: the same thresholds as story_bias_totals() in admin/_shared.py,
@@ -53,6 +72,7 @@ STORY_COLUMNS = [
 ]
 ARTICLE_COLUMNS = [
     ("title", "Title", False, "asc"),
+    ("byline", "Byline", False, "asc"),
     ("outlet", "Outlet", False, "asc"),
     ("date", "Published", False, "desc"),
     ("bias", "Bias", True, "desc"),
@@ -60,7 +80,7 @@ ARTICLE_COLUMNS = [
     ("story_articles", "Story articles", True, "desc"),
 ]
 STORY_SORTABLE = {"headline", "articles", "sources", "left", "center", "right", "created", "updated"}
-ARTICLE_SORTABLE = {"title", "outlet", "date", "bias", "story", "story_articles"}
+ARTICLE_SORTABLE = {"title", "byline", "outlet", "date", "bias", "story", "story_articles"}
 
 
 # With a text query the rows default to Postgres full-text search's own ranking, best match
@@ -227,7 +247,101 @@ def _story_rows(story_ids, window, sort_key, descending, page, text_query, per_p
     return rows, pagination
 
 
-def _article_rows(article_ids, window, sort_key, descending, page, text_query, per_page=SEARCH_PER_PAGE):
+# Shared bylines are stored as "A and B", "A, B and C", "A & B" or
+# "A, B and others" (news_fetcher/bylines.py). Each name counts for itself.
+_BYLINE_SPLIT_RE = re.compile(r"\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*")
+_BYLINE_SEPARATORS = (", ", " and ", " & ")
+
+
+def byline_names(author):
+    """The journalists named in a stored byline. A part needs two words to be a
+    name, so a credential after a comma ("Jane Doe, CFP") isn't one; a byline
+    with no such part counts as one name as written."""
+    text = (author or "").strip()
+    if not text:
+        return []
+    parts = [part.strip(" ,") for part in _BYLINE_SPLIT_RE.split(text)]
+    names = [part for part in parts if len(part.split()) >= 2 and part.casefold() != "and others"]
+    return list(dict.fromkeys(names)) or [text]
+
+
+def _escape_like(text):
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _author_match(name):
+    """Articles whose byline names `name`, alone or as one of several."""
+    n = _escape_like(name)
+    patterns = []
+    for sep in _BYLINE_SEPARATORS:
+        patterns.append(n + sep + "%")                 # first of several
+        patterns.append("%" + sep + n)                 # last
+        for sep2 in _BYLINE_SEPARATORS:
+            patterns.append("%" + sep + n + sep2 + "%")  # in the middle
+    return or_(Article.author == name, *(Article.author.like(p, escape="\\") for p in patterns))
+
+
+BYLINES_SINCE_KEY = "bylines_recorded_since_v1"
+
+
+def bylines_since():
+    """When this install started recording bylines: the fetch time of its first
+    article with one, saved the first time it's found so a later byline
+    backfill of older articles can't move it. None until any article has one."""
+    row = AppSetting.query.filter_by(key=BYLINES_SINCE_KEY).first()
+    if row and row.value:
+        try:
+            return datetime.fromisoformat(row.value)
+        except ValueError:
+            pass
+    first = (db.session.query(func.min(Article.fetched_at))
+             .filter(Article.author.isnot(None), Article.author != "").scalar())
+    if first is None:
+        return None
+    try:
+        if row is None:
+            db.session.add(AppSetting(key=BYLINES_SINCE_KEY, value=first.isoformat()))
+        else:
+            row.value = first.isoformat()
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        logger.warning("Could not save %s", BYLINES_SINCE_KEY)
+    return first
+
+
+def _no_byline():
+    return or_(Article.author.is_(None), Article.author == "")
+
+
+def _unsigned(since):
+    """An article that really had no byline: none, and fetched since bylines
+    were recorded."""
+    if since is None:
+        return False
+    return and_(_no_byline(), Article.fetched_at >= since)
+
+
+def _outlet_label():
+    # An article with no outlet row goes by its raw source name.
+    return func.coalesce(Outlet.name, Article.source)
+
+
+def _byline_label(since):
+    """The byline as shown: the journalist's name, "<Outlet> coverage", or NULL
+    (a dash) for an older article whose byline isn't known."""
+    if since is None:
+        return func.nullif(Article.author, "")
+    return case(
+        (and_(Article.author.isnot(None), Article.author != ""), Article.author),
+        (Article.fetched_at >= since, _outlet_label() + COVERAGE_SUFFIX),
+        else_=None,
+    )
+
+
+def _article_rows(article_ids, window, sort_key, descending, page, text_query, per_page=SEARCH_PER_PAGE, filters=None):
+    filters = filters or {}
+    since = bylines_since()
     eff = _effective_bias()
     sibling = aliased(Article)
     story_article_count = (
@@ -238,6 +352,7 @@ def _article_rows(article_ids, window, sort_key, descending, page, text_query, p
     )
     sort_columns = {
         "title": func.lower(Article.title),
+        "byline": func.lower(_byline_label(since)),
         "outlet": func.lower(Outlet.name),
         "date": Article.date,
         "bias": eff,
@@ -265,6 +380,12 @@ def _article_rows(article_ids, window, sort_key, descending, page, text_query, p
         query = query.filter(window_clause)
     if article_ids is not None:
         query = query.filter(Article.id.in_(article_ids)) if article_ids else query.filter(False)
+    if filters.get("author"):
+        query = query.filter(_author_match(filters["author"]))
+    if filters.get("outlet_id"):
+        query = query.filter(Article.outlet_id == filters["outlet_id"])
+    if filters.get("nobyline"):
+        query = query.filter(_unsigned(since))
     if text_query and article_ids is None:
         like = f"%{text_query}%"
         query = query.filter(or_(Article.title.ilike(like), Article.source.ilike(like), Outlet.name.ilike(like)))
@@ -275,10 +396,19 @@ def _article_rows(article_ids, window, sort_key, descending, page, text_query, p
 
     rows = []
     for article, outlet, story, story_articles, bias in pagination.items:
+        outlet_name = outlet.name if outlet else (article.source or "")
+        unsigned = not article.author and since is not None and article.fetched_at is not None and article.fetched_at >= since
         rows.append({
             "id": article.id,
             "title": article.title or f"Article {article.id}",
-            "outlet_name": outlet.name if outlet else (article.source or ""),
+            "author": article.author or None,
+            "authors": [(name, url_for("admin.search_page", tab="articles", author=name, range="all"))
+                        for name in byline_names(article.author)],
+            "more_authors": (article.author or "").endswith(" and others"),
+            "byline_url": _byline_url(article.author, outlet.id if (outlet and unsigned) else None),
+            "coverage_label": (outlet_name + COVERAGE_SUFFIX) if (outlet_name and unsigned) else "",
+            "outlet_name": outlet_name,
+            "outlet_url": url_for("admin.search_page", tab="articles", outlet=outlet.id, range="all") if outlet else None,
             "date": article.date,
             "bias": bias,
             "bias_chip": _bias_chip(bias),
@@ -301,6 +431,136 @@ def _story_text_match(text):
         Story.summary.ilike(like),
         Story.articles.any(Article.title.ilike(like)),
     )
+
+
+def _byline_url(author, outlet_id):
+    """Where a byline cell links: the journalist's articles, or for an article
+    with no byline, its outlet's unbylined articles."""
+    if author:
+        return url_for("admin.search_page", tab="articles", author=author, range="all")
+    if outlet_id:
+        return url_for("admin.search_page", tab="articles", outlet=outlet_id, nobyline=1, range="all")
+    return None
+
+
+# Directories (Outlets, Journalists) ----------------------------------------
+
+_directory_cache = {}
+
+
+def letter_of(name):
+    """The A-Z link a name is filed under ("#" for digits and symbols); accents
+    are folded, so "Émile" files under E."""
+    first = unicodedata.normalize("NFKD", (name or "").strip()[:1]).encode("ascii", "ignore").decode().upper()
+    return first if "A" <= first <= "Z" else "#"
+
+
+def _sort_name(name):
+    return unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode().casefold()
+
+
+def _outlet_entries():
+    rows = (
+        db.session.query(Outlet.id, Outlet.name, Outlet.bias_score,
+                         func.count(Article.id), func.max(Article.date))
+        .join(Article, Article.outlet_id == Outlet.id)
+        .group_by(Outlet.id, Outlet.name, Outlet.bias_score)
+        .all()
+    )
+    return [{
+        "name": name,
+        "kind": "outlet",
+        "articles": count,
+        "latest": latest,
+        "bias_chip": _bias_chip(bias),
+        "link": {"outlet": outlet_id},
+    } for outlet_id, name, bias, count, latest in rows if name]
+
+
+def _journalist_entries():
+    """Every byline name, plus "<Outlet> coverage" for each outlet's articles
+    that have no byline."""
+    groups = (
+        db.session.query(Article.author, _outlet_label(), func.count(Article.id), func.max(Article.date))
+        .outerjoin(Outlet, Outlet.id == Article.outlet_id)
+        .filter(Article.author.isnot(None), Article.author != "")
+        .group_by(Article.author, _outlet_label())
+        .all()
+    )
+    people = {}
+    for author, outlet_name, count, latest in groups:
+        for name in byline_names(author):
+            person = people.setdefault(name, {"articles": 0, "latest": None, "outlets": {}})
+            person["articles"] += count
+            if latest and (person["latest"] is None or latest > person["latest"]):
+                person["latest"] = latest
+            if outlet_name:
+                person["outlets"][outlet_name] = person["outlets"].get(outlet_name, 0) + count
+    entries = [{
+        "name": name,
+        "kind": "person",
+        "articles": person["articles"],
+        "latest": person["latest"],
+        # Most of their articles first.
+        "outlets": [o for o, _ in sorted(person["outlets"].items(), key=lambda p: (-p[1], p[0]))],
+        "link": {"author": name},
+    } for name, person in people.items()]
+
+    since = bylines_since()
+    unbylined = [] if since is None else (
+        db.session.query(Outlet.id, Outlet.name, func.count(Article.id), func.max(Article.date))
+        .join(Article, Article.outlet_id == Outlet.id)
+        .filter(_unsigned(since))
+        .group_by(Outlet.id, Outlet.name)
+        .all()
+    )
+    entries.extend({
+        "name": name + COVERAGE_SUFFIX,
+        "kind": "coverage",
+        "articles": count,
+        "latest": latest,
+        "outlets": [name],
+        "link": {"outlet": outlet_id, "nobyline": 1},
+    } for outlet_id, name, count, latest in unbylined if name)
+    return entries
+
+
+def directory_entries(kind):
+    """All entries of a directory, alphabetical. Cached for a couple of minutes:
+    the journalist list groups every article."""
+    cached = _directory_cache.get(kind)
+    if cached and cached[0] > time.monotonic():
+        return cached[1]
+    entries = _outlet_entries() if kind == "outlets" else _journalist_entries()
+    entries.sort(key=lambda e: (_sort_name(e["name"]), e["name"]))
+    for entry in entries:
+        entry["letter"] = letter_of(entry["name"])
+    _directory_cache[kind] = (time.monotonic() + DIRECTORY_CACHE_SECONDS, entries)
+    return entries
+
+
+def filter_directory(entries, letter=None, text=None):
+    """Entries under `letter`, or matching `text` anywhere in the name: names
+    that start with it first, then names with a word that starts with it, then
+    the rest, each alphabetical."""
+    if text:
+        needle = _sort_name(text.strip())
+        matches = []
+        for entry in entries:
+            name = _sort_name(entry["name"])
+            if needle not in name:
+                continue
+            if name.startswith(needle):
+                rank = 0
+            elif any(word.startswith(needle) for word in name.split()):
+                rank = 1
+            else:
+                rank = 2
+            matches.append((rank, entry))
+        return [entry for rank, entry in sorted(matches, key=lambda m: m[0])]
+    if letter in LETTERS:
+        return [entry for entry in entries if entry["letter"] == letter]
+    return entries
 
 
 def _sort_links(tab, base_args, sort_key, descending):
@@ -333,7 +593,10 @@ def search_page():
         tab = "stories"
     text_query = args.get("q", "").strip() or None
     page = max(1, args.get("page", 1, type=int) or 1)
+    if tab in DIRECTORY_TABS:
+        return _directory_page(tab, text_query, page)
     window = _resolve_window(args)
+    filters = _article_filters(args) if tab == "articles" else {}
 
     sortable = STORY_SORTABLE if tab == "stories" else ARTICLE_SORTABLE
     column_default = "updated" if tab == "stories" else "date"
@@ -348,6 +611,7 @@ def search_page():
         base_args.update(start=window["start"], end=window["end"])
     if text_query:
         base_args["q"] = text_query
+    filter_args = _filter_args(filters)
 
     degraded = False
     candidate_ids = None
@@ -370,12 +634,16 @@ def search_page():
         # SQL fallback has no ranking to follow.
         sort_key = column_default
 
-    load_rows = _story_rows if tab == "stories" else _article_rows
-    rows, pagination = load_rows(candidate_ids, window, sort_key, descending, page, text_query)
+    def load_rows(page_number):
+        if tab == "stories":
+            return _story_rows(candidate_ids, window, sort_key, descending, page_number, text_query)
+        return _article_rows(candidate_ids, window, sort_key, descending, page_number, text_query, filters=filters)
+
+    rows, pagination = load_rows(page)
     if pagination.pages and page > pagination.pages:
         # Past the end (e.g. typed into the page box): show the last page.
         page = pagination.pages
-        rows, pagination = load_rows(candidate_ids, window, sort_key, descending, page, text_query)
+        rows, pagination = load_rows(page)
 
     tab_urls = {
         key: url_for(
@@ -394,18 +662,110 @@ def search_page():
         window=window,
         sort_key=sort_key,
         descending=descending,
-        columns=_sort_links(tab, base_args, sort_key, descending),
+        columns=_sort_links(tab, {**base_args, **filter_args}, sort_key, descending),
+        filter_chip=_filter_chip(filters, base_args),
+        filter_args=filter_args,
         rows=rows,
         page=pagination.page,
         total_pages=pagination.pages,
         total=pagination.total,
         degraded=degraded,
         sorted_by_relevance=sort_key == RELEVANCE,
-        relevance_url=url_for("admin.search_page", tab=tab, sort=RELEVANCE, **base_args)
+        relevance_url=url_for("admin.search_page", tab=tab, sort=RELEVANCE, **base_args, **filter_args)
         if text_query and candidate_ids is not None else None,
         topics=Topic.query.filter_by(is_active=True).order_by(Topic.sort_order).all(),
         time_ranges=[("24h", "24 hours"), ("7d", "7 days"), ("30d", "30 days"), ("all", "All time"), ("custom", "Custom")],
         active_nav="search",
+    )
+
+
+def _article_filters(args):
+    """The Articles tab's exact filters: one byline, one outlet, or an outlet's
+    unbylined articles."""
+    filters = {}
+    author = (args.get("author") or "").strip()
+    if author:
+        filters["author"] = author
+    outlet_id = args.get("outlet", type=int)
+    if outlet_id:
+        outlet = db.session.get(Outlet, outlet_id)
+        if outlet:
+            filters["outlet_id"] = outlet.id
+            filters["outlet_name"] = outlet.name
+            if args.get("nobyline") == "1" and not author:
+                filters["nobyline"] = True
+    return filters
+
+
+def _filter_args(filters):
+    out = {}
+    if filters.get("author"):
+        out["author"] = filters["author"]
+    if filters.get("outlet_id"):
+        out["outlet"] = filters["outlet_id"]
+    if filters.get("nobyline"):
+        out["nobyline"] = 1
+    return out
+
+
+def _filter_chip(filters, base_args):
+    """(label, remove link, directory link) for the active filter, or None."""
+    if not filters:
+        return None
+    if filters.get("nobyline"):
+        label = f"{filters['outlet_name']}{COVERAGE_SUFFIX} (no byline)"
+        directory = "journalists"
+    elif filters.get("author") and filters.get("outlet_id"):
+        label = f"{filters['author']} at {filters['outlet_name']}"
+        directory = "journalists"
+    elif filters.get("author"):
+        label = f"Journalist: {filters['author']}"
+        directory = "journalists"
+    else:
+        label = f"Outlet: {filters['outlet_name']}"
+        directory = "outlets"
+    return {
+        "label": label,
+        "remove_url": url_for("admin.search_page", tab="articles", **base_args),
+        "directory_url": url_for("admin.search_page", tab=directory),
+        "directory_label": "Journalists" if directory == "journalists" else "Outlets",
+    }
+
+
+def _directory_page(tab, text_query, page):
+    """The Outlets or Journalists tab: an alphabetical list, a letter at a time
+    or narrowed by `q`. With the X-Directory-Fragment header it returns just
+    the list, for the filter box's live update."""
+    letter = (request.args.get("letter") or "").upper() or None
+    if letter not in LETTERS:
+        letter = None
+    entries = directory_entries(tab)
+    shown = filter_directory(entries, None if text_query else letter, text_query)
+    total_pages = max(1, -(-len(shown) // DIRECTORY_PER_PAGE))
+    page = min(page, total_pages)
+    start = (page - 1) * DIRECTORY_PER_PAGE
+    letter_counts = {}
+    for entry in entries:
+        letter_counts[entry["letter"]] = letter_counts.get(entry["letter"], 0) + 1
+    context = dict(
+        tab=tab,
+        q=text_query or "",
+        letter=None if text_query else letter,
+        letters=[(key, letter_counts.get(key, 0)) for key in LETTERS],
+        entries=shown[start:start + DIRECTORY_PER_PAGE],
+        total=len(shown),
+        all_total=len(entries),
+        page=page,
+        total_pages=total_pages,
+    )
+    if request.headers.get("X-Directory-Fragment") == "1":
+        return render_template("_search_directory.html", **context)
+    return render_template(
+        "search.html",
+        tab_urls={key: url_for("admin.search_page", tab=key) for key in SEARCH_TABS},
+        topics=Topic.query.filter_by(is_active=True).order_by(Topic.sort_order).all(),
+        active_nav="search",
+        **context,
     )
 
 

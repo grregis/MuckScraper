@@ -72,7 +72,7 @@
             text-decoration: none;
         }
 
-        .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+        .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
         .tab {
             padding: 8px 18px;
             border-radius: 10px;
@@ -214,8 +214,44 @@
 
         .empty { padding: 28px; text-align: center; color: var(--text-faint); }
 
+        /* Byline column: a journalist's name, or "<Outlet> coverage" when the
+           article has no byline (muted, like the outlet column). */
+        .col-byline { color: var(--text-muted); }
+        table.results td a.coverage { color: var(--text-muted); font-style: italic; }
+        table.results td.col-outlet a { color: var(--text-muted); }
+
+        .filter-chip {
+            display: inline-flex; align-items: center; gap: 8px;
+            margin: 0 0 12px; padding: 6px 8px 6px 12px;
+            border-radius: 999px; background: var(--surface);
+            border: 1px solid var(--input-border); font-size: 13px; font-weight: 600;
+        }
+        .filter-chip a { color: var(--text-muted); text-decoration: none; }
+        .filter-chip a:hover { color: var(--accent-text); }
+        .filter-chip .chip-remove { font-size: 15px; line-height: 1; padding: 0 4px; }
+        .filter-note { font-size: 12px; color: var(--text-faint); margin-left: 4px; }
+
+        /* Outlets / Journalists: A-Z links and the filter box. */
+        .directory-form { display: flex; gap: 10px; margin-bottom: 12px; }
+        .directory-form input[type="search"] {
+            flex: 1 1 280px; max-width: 420px; padding: 10px 14px; font-size: 14px;
+            border: 1px solid var(--input-border); border-radius: 10px;
+            background: var(--surface); color: var(--text);
+        }
+        .letters { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+        .letter {
+            min-width: 32px; padding: 5px 8px; text-align: center;
+            border-radius: 8px; border: 1px solid var(--input-border);
+            background: var(--surface); color: var(--text);
+            font-size: 13px; font-weight: 700; text-decoration: none;
+        }
+        a.letter:hover { border-color: var(--accent); color: var(--accent-text); }
+        .letter.active { background: var(--accent); border-color: var(--accent); color: white; }
+        .letter.empty-letter { color: var(--text-faint); opacity: 0.55; }
+
 
         @media (max-width: 900px) {
+            .tab { padding: 7px 12px; font-size: 13px; }
             .main { padding: 0 16px; }
             .main-header { padding: 16px 16px; }
             .col-title { min-width: 200px; }
@@ -239,10 +275,22 @@
         <nav class="tabs">
             <a href="{{ tab_urls.stories }}" class="tab {{ 'active' if tab == 'stories' }}">Stories</a>
             <a href="{{ tab_urls.articles }}" class="tab {{ 'active' if tab == 'articles' }}">Articles</a>
+            <a href="{{ tab_urls.outlets }}" class="tab {{ 'active' if tab == 'outlets' }}">Outlets</a>
+            <a href="{{ tab_urls.journalists }}" class="tab {{ 'active' if tab == 'journalists' }}">Journalists</a>
         </nav>
 
+        {% if tab in ('outlets', 'journalists') %}
+        <form method="get" action="{{ url_for('admin.search_page') }}" class="directory-form" id="directory-form" role="search">
+            <input type="hidden" name="tab" value="{{ tab }}">
+            <input type="search" name="q" value="{{ q }}" autocomplete="off" id="directory-filter"
+                   placeholder="{{ 'Filter outlets by name…' if tab == 'outlets' else 'Filter journalists by name…' }}"
+                   aria-label="{{ 'Filter outlets by name' if tab == 'outlets' else 'Filter journalists by name' }}">
+        </form>
+        {% include '_search_directory.html' %}
+        {% else %}
         <form method="get" action="{{ url_for('admin.search_page') }}" class="search-form">
             <input type="hidden" name="tab" value="{{ tab }}">
+            {% for key, value in (filter_args or {}).items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
             <input type="text" name="q" value="{{ q }}" placeholder="{{ 'Search story titles, headlines, summaries, article titles…' if tab == 'stories' else 'Search article titles, outlets, sources…' }}">
             <select name="range" aria-label="Time range">
                 {% for value, label in time_ranges %}
@@ -255,6 +303,14 @@
             <input type="date" name="end" value="{{ window.end }}" aria-label="Custom end date">
             <button type="submit">Search</button>
         </form>
+
+        {% if filter_chip %}
+        <div class="filter-chip">
+            <span>{{ filter_chip.label }}</span>
+            <a href="{{ filter_chip.remove_url }}" class="chip-remove" aria-label="Remove filter" title="Remove filter">×</a>
+        </div>
+        <span class="filter-note"><a href="{{ filter_chip.directory_url }}">All {{ filter_chip.directory_label|lower }}</a></span>
+        {% endif %}
 
         {% if degraded %}
         <div class="notice">Full-text search hit an error, so this text match is a simple substring search.</div>
@@ -297,7 +353,8 @@
                     {% else %}
                     <tr id="article-{{ row.id }}">
                         <td class="col-title">{% if row.story_id and row.story_id not in anchors.stories %}{% set anchors.stories = anchors.stories + [row.story_id] %}<span class="row-anchor" id="story-{{ row.story_id }}"></span>{% endif %}<a href="{{ url_for('public.view_article', article_id=row.id, back=current_back()) }}">{{ row.title }}</a></td>
-                        <td class="col-outlet">{{ row.outlet_name }}</td>
+                        <td class="col-byline">{% if row.authors %}{% for name, url in row.authors %}<a href="{{ url }}">{{ name }}</a>{% if not loop.last %}{{ ' and ' if (loop.revindex == 2 and not row.more_authors) else ', ' }}{% endif %}{% endfor %}{% if row.more_authors %} and others{% endif %}{% elif row.coverage_label %}<a href="{{ row.byline_url }}" class="coverage">{{ row.coverage_label }}</a>{% else %}<span title="Byline not recorded for this article">—</span>{% endif %}</td>
+                        <td class="col-outlet">{% if row.outlet_url %}<a href="{{ row.outlet_url }}">{{ row.outlet_name }}</a>{% else %}{{ row.outlet_name }}{% endif %}</td>
                         <td class="col-date">{{ row.date | local_datetime }}</td>
                         {% set chip_label, chip_tooltip, chip_class = row.bias_chip %}<td class="col-num"><span class="bias {{ chip_class }}" title="{{ chip_tooltip }}" aria-label="{{ chip_tooltip }}">{{ chip_label }}</span></td>
                         <td class="col-story">{% if row.story_id %}<a href="{{ url_for('public.view_story', story_id=row.story_id, back=current_back()) }}">{{ row.story_title }}</a>{% endif %}</td>
@@ -313,6 +370,7 @@
 
         {% if total_pages > 1 %}
         {{ pager(page, total_pages) }}
+        {% endif %}
         {% endif %}
     </div>
     {% endblock %}
@@ -338,6 +396,39 @@
     }
     setStickyOffset();
     window.addEventListener('resize', setStickyOffset);
+
+    // Outlets / Journalists: the filter box narrows the list as you type,
+    // fetching the same address with the list-only header; Enter still works
+    // without scripts. The address bar keeps the filter for Back and sharing.
+    (function () {
+        const box = document.getElementById('directory-filter');
+        if (!box || !window.fetch) return;
+        const form = document.getElementById('directory-form');
+        let timer = null, latest = 0;
+        function refresh() {
+            const params = new URLSearchParams(new FormData(form));
+            if (!box.value.trim()) params.delete('q');
+            const url = form.action + '?' + params.toString();
+            const ticket = ++latest;
+            fetch(url, { headers: { 'X-Directory-Fragment': '1' }, credentials: 'same-origin' })
+                .then(function (r) { return r.ok ? r.text() : null; })
+                .then(function (html) {
+                    if (html === null || ticket !== latest) return;
+                    const list = document.getElementById('directory-list');
+                    const holder = document.createElement('div');
+                    holder.innerHTML = html;
+                    const fresh = holder.querySelector('#directory-list');
+                    if (list && fresh) list.replaceWith(fresh);
+                    history.replaceState(null, '', url);
+                })
+                .catch(function () {});
+        }
+        box.addEventListener('input', function () {
+            clearTimeout(timer);
+            timer = setTimeout(refresh, 180);
+        });
+        form.addEventListener('submit', function (event) { event.preventDefault(); clearTimeout(timer); refresh(); });
+    })();
 
     {% include 'sidebar_script.html' %}
 </script>
