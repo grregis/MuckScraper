@@ -265,6 +265,49 @@ def byline_names(author):
     return list(dict.fromkeys(names)) or [text]
 
 
+# The Journalists list shows "Doe, Jane" (directory style); everywhere else a
+# name stays as the byline has it (Regis, 2026-12-10).
+_NAME_SUFFIXES = {"jr", "jr.", "sr", "sr.", "ii", "iii", "iv"}
+_SURNAME_PARTICLES = {"van", "von", "de", "del", "della", "der", "den", "da", "di", "du",
+                      "dos", "das", "la", "le", "al", "bin", "ibn", "st", "st."}
+
+
+def _is_particle(word):
+    """ "de", "van", or a joined form: "al-Hassan", "el-Sisi", "d'Arcy"."""
+    lowered = word.casefold()
+    head = re.split(r"[-'’]", lowered, maxsplit=1)[0]
+    return lowered in _SURNAME_PARTICLES or (head != lowered and head in _SURNAME_PARTICLES | {"el", "d", "l"})
+
+
+def directory_name(name):
+    """ "Jane Doe" -> "Doe, Jane": the surname is the last word, with the
+    particles before it ("de la Cruz, Rosa") and a suffix kept at the end
+    ("King, Martin Luther, Jr."). A one-word name, or one with lowercase words
+    that aren't particles ("A reporter in southern Yemen"), or an outlet after a
+bar or "for" ("Eli Hoff | Post-Dispatch"), stays as written.
+    A guess for names written family-name first or with two surnames; it only
+    decides where a name is filed, and the filter still finds every part."""
+    words = (name or "").split()
+    suffix = None
+    if len(words) > 2 and words[-1].casefold() in _NAME_SUFFIXES:
+        suffix = words.pop()
+    if len(words) < 2:
+        return name
+    # Not a plain name: an outlet after a bar or "for", or ordinary words.
+    if any(word in ("|", "for", "For", "FOR") or "|" in word for word in words):
+        return name
+    if words[0][:1].islower() and not _is_particle(words[0]):
+        return name
+    for word in words[1:]:
+        if word[:1].islower() and not _is_particle(word):
+            return name
+    start = len(words) - 1
+    while start > 1 and words[start - 1].casefold() in _SURNAME_PARTICLES:
+        start -= 1
+    shown = " ".join(words[start:]) + ", " + " ".join(words[:start])
+    return f"{shown}, {suffix}" if suffix else shown
+
+
 def _escape_like(text):
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
@@ -498,6 +541,7 @@ def _journalist_entries():
                 person["outlets"][outlet_name] = person["outlets"].get(outlet_name, 0) + count
     entries = [{
         "name": name,
+        "display": directory_name(name),
         "kind": "person",
         "articles": person["articles"],
         "latest": person["latest"],
@@ -532,9 +576,10 @@ def directory_entries(kind):
     if cached and cached[0] > time.monotonic():
         return cached[1]
     entries = _outlet_entries() if kind == "outlets" else _journalist_entries()
-    entries.sort(key=lambda e: (_sort_name(e["name"]), e["name"]))
     for entry in entries:
-        entry["letter"] = letter_of(entry["name"])
+        entry.setdefault("display", entry["name"])
+        entry["letter"] = letter_of(entry["display"])
+    entries.sort(key=lambda e: (_sort_name(e["display"]), e["display"]))
     _directory_cache[kind] = (time.monotonic() + DIRECTORY_CACHE_SECONDS, entries)
     return entries
 
@@ -547,12 +592,14 @@ def filter_directory(entries, letter=None, text=None):
         needle = _sort_name(text.strip())
         matches = []
         for entry in entries:
+            # Both orders: "doe", "jane doe" and "doe, jane" all find Jane Doe.
             name = _sort_name(entry["name"])
-            if needle not in name:
+            shown = _sort_name(entry.get("display", entry["name"]))
+            if needle not in name and needle not in shown:
                 continue
-            if name.startswith(needle):
+            if shown.startswith(needle) or name.startswith(needle):
                 rank = 0
-            elif any(word.startswith(needle) for word in name.split()):
+            elif any(word.startswith(needle) for word in (name + " " + shown).split()):
                 rank = 1
             else:
                 rank = 2

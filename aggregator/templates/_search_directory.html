@@ -35,7 +35,7 @@
             <tbody>
             {% for entry in entries %}
                 <tr>
-                    <td class="col-title"><a href="{{ url_for('admin.search_page', tab='articles', range='all', **entry.link) }}" class="{{ 'coverage' if entry.kind == 'coverage' }}">{{ entry.name }}</a></td>
+                    <td class="col-title"><a href="{{ url_for('admin.search_page', tab='articles', range='all', **entry.link) }}" class="{{ 'coverage' if entry.kind == 'coverage' }}">{{ entry.display or entry.name }}</a></td>
                     {% if tab == 'outlets' %}
                     {% set chip_label, chip_tooltip, chip_class = entry.bias_chip %}<td class="col-num"><span class="bias {{ chip_class }}" title="{{ chip_tooltip }}" aria-label="{{ chip_tooltip }}">{{ chip_label }}</span></td>
                     {% else %}

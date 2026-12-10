@@ -136,8 +136,10 @@ def test_journalists_are_names_alone_plus_outlet_coverage(app):
     # The old CNN article (byline not known) is not CNN coverage.
     assert entries["CNN coverage"]["articles"] == 1
     assert entries["Fox News coverage"]["articles"] == 1
-    assert entries["Émile Zola"]["letter"] == "E"
-    assert [e["name"] for e in sp.directory_entries("journalists")][0] == "CNN coverage"
+    assert entries["Émile Zola"]["letter"] == "Z" and entries["Émile Zola"]["display"] == "Zola, Émile"
+    assert entries["CNN coverage"]["display"] == "CNN coverage"      # outlets keep their name
+    assert [e["display"] for e in sp.directory_entries("journalists")] == [
+        "CNN coverage", "Doe, Jane", "Fox News coverage", "Power, Max", "Zola, Émile"]
 
 
 def test_outlets_directory(app):
@@ -150,16 +152,17 @@ def test_directory_pages_letter_filter_and_list_only_fragment(app):
     _seed()
     client = _client(app)
     html = _get(client, tab="journalists")
-    assert "Jane Doe" in html and "CNN coverage" in html and "Filter journalists by name" in html
+    assert "Doe, Jane" in html and "CNN coverage" in html and "Filter journalists by name" in html
     # A coverage entry's Outlets column names its outlet, like everyone else's.
     assert "No byline" not in html and ">CNN</td>" in html
-    by_letter = _get(client, tab="journalists", letter="E")
-    assert "Émile Zola" in by_letter and "Jane Doe" not in by_letter
-    filtered = _get(client, tab="journalists", q="doe")
-    assert "Jane Doe" in filtered and "Émile Zola" not in filtered
+    by_letter = _get(client, tab="journalists", letter="Z")
+    assert "Zola, Émile" in by_letter and "Doe, Jane" not in by_letter
+    for typed in ("doe", "jane d", "doe, j"):
+        filtered = _get(client, tab="journalists", q=typed)
+        assert "Doe, Jane" in filtered and "Zola" not in filtered, typed
     fragment = client.get("/admin/search", query_string={"tab": "journalists", "q": "zola"},
                           headers={"X-Directory-Fragment": "1"}, base_url="http://localhost").get_data(as_text=True)
-    assert fragment.lstrip().startswith("<div id=\"directory-list\">") and "Émile Zola" in fragment
+    assert fragment.lstrip().startswith("<div id=\"directory-list\">") and "Zola, Émile" in fragment
     assert "<html" not in fragment
     outlets = _get(client, tab="outlets")
     assert "CNN" in outlets and "Fox News" in outlets
@@ -181,7 +184,8 @@ def test_articles_filters(app):
     client = _client(app)
     jane = _get(client, tab="articles", author="Jane Doe", range="all")
     assert "Journalist: Jane Doe" in jane and jane.count('class="col-byline"><a') == 4
-    assert ">Max Power</a> and <a" in jane         # each name links on its own
+    assert ">Max Power</a> and <a" in jane         # each name links on its own, as written
+    assert "Journalist: Jane Doe" in jane          # the chip keeps byline order too
     exact = _get(client, tab="articles", author="Jane", range="all")
     assert "No results" in exact                    # exact name, not a substring
     coverage = _get(client, tab="articles", outlet=rows["cnn"].id, nobyline=1, range="all")
@@ -219,3 +223,19 @@ def test_author_filter_matches_each_name_in_a_shared_byline_and_escapes_wildcard
     assert names("Jane Doe") == ["Jane Doe", "Jane Doe", "Jane Doe", "Max Power and Jane Doe"]
     assert names("Jane") == []                     # whole names only
     assert names("%") == [] and names("Jane_Doe") == []
+
+
+def test_directory_name():
+    assert sp.directory_name("Jane Doe") == "Doe, Jane"
+    assert sp.directory_name("Mark W. Sanchez") == "Sanchez, Mark W."
+    assert sp.directory_name("Rosa de la Cruz") == "de la Cruz, Rosa"
+    assert sp.directory_name("Ludwig van Beethoven") == "van Beethoven, Ludwig"
+    assert sp.directory_name("Martin Luther King Jr.") == "King, Martin Luther, Jr."
+    assert sp.directory_name("Hasan al-Hassan") == "al-Hassan, Hasan"
+    assert sp.directory_name("Madonna") == "Madonna"
+    assert sp.directory_name("A reporter in southern Yemen") == "A reporter in southern Yemen"
+    assert sp.directory_name("Robert De Niro") == "De Niro, Robert"
+    assert sp.directory_name("Eli Hoff | Post-Dispatch") == "Eli Hoff | Post-Dispatch"
+    assert sp.directory_name("Zach Dooley For LAKingsInsider.com") == "Zach Dooley For LAKingsInsider.com"
+    assert sp.directory_name("the Visual Journalism Team") == "the Visual Journalism Team"
+    assert sp.directory_name("Anne d'Arcy") == "d'Arcy, Anne"
