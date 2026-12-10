@@ -6,6 +6,15 @@ All notable changes to MuckScraper are documented here.
 
 ## [Unreleased]
 
+### Upgrading
+- **Run `./install.sh` between fetches.** One migration, `d5a9c3e1b7f2`,
+  adds an index on `articles.author` for the Journalists list (an index only;
+  nothing you configured changes). Until it runs, Admin Tools says updates are
+  waiting for the database.
+- **New optional setting:** `VERSION_CHECK` (default on). Set it to `false`
+  in `.env`, or use the switch on Admin Tools, to stop the daily new-release
+  check.
+
 ### Added
 - Admin Tools shows the version you're running, and once a day the scheduler
   checks GitHub for a newer release and says so there, with a link to its
@@ -16,14 +25,16 @@ All notable changes to MuckScraper are documented here.
   applied (a `git pull` without `./install.sh`), and the scheduler logs it at
   start. No network involved.
 - Search has Outlets and Journalists tabs: every outlet and every byline
-  name, A to Z, with letter links and a filter that narrows the list as you
-  type. A journalist is a name, whoever they were writing for, and each name
-  in a shared byline counts for that journalist. Each entry opens the
-  Articles tab limited to it. An outlet's articles with no byline are listed
-  as "<Outlet> coverage"; articles from before this install recorded bylines
-  show a dash and aren't listed. The Articles table gains a Byline column, and
-  bylines and outlets link to their lists. Migration `d5a9c3e1b7f2` adds an
-  index on `articles.author`: run `./install.sh`.
+  name, A to Z, with letter links, sortable columns and a filter that narrows
+  the list as you type. A journalist is a name, whoever they were writing
+  for, listed directory style ("Doe, Jane"), and each name in a shared byline
+  counts for that journalist. Each entry opens the Articles tab limited to
+  it. An outlet's articles with no byline are listed as "<Outlet> coverage";
+  articles from before this install recorded bylines show a dash and aren't
+  listed. The Articles table gains a Byline column (names as the byline
+  reads), and bylines and outlets link to their lists.
+- Search shows 25, 50 or 100 results a page on every tab (25 by default;
+  Stories and Articles were 50).
 - Live search in the shared search box (#35, thanks @bballdavis): results
   appear as you type, grouped into stories and articles, with keyboard
   navigation; Enter still runs the full search.
