@@ -107,7 +107,7 @@ class DatabaseTests(DatabaseBase):
     def test_off_by_default_with_the_agreed_thresholds(self):
         values = self.breaking.settings()
         self.assertEqual({k: v["value"] for k, v in values.items()},
-                         {"enabled": False, "poll_minutes": 10, "min_outlets": 3, "span_minutes": 90})
+                         {"enabled": False, "catch_up": False, "poll_minutes": 10, "min_outlets": 3, "span_minutes": 90})
         self.assertTrue(all(v["source"] == "default" for v in values.values()))
 
     def test_env_then_saved_setting_then_reset(self):
@@ -292,7 +292,7 @@ class SettingsPageTests(DatabaseBase):
             client.post("/admin/settings/breaking", data={
                 "enabled": "true", "poll_minutes": "7", "min_outlets": "4", "span_minutes": "60"})
             self.assertEqual(self.breaking.current(),
-                             {"enabled": True, "poll_minutes": 7, "min_outlets": 4, "span_minutes": 60})
+                             {"enabled": True, "catch_up": False, "poll_minutes": 7, "min_outlets": 4, "span_minutes": 60})
             bad = client.post("/admin/settings/breaking", data={"poll_minutes": "0"}, follow_redirects=True)
             self.assertIn("whole number from 1 to 1440".encode(), bad.data)
             self.assertEqual(self.breaking.current()["poll_minutes"], 7)

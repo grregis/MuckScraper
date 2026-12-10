@@ -32,6 +32,7 @@ def breaking_settings_page():
         saved=any(entry["source"] == "admin" for entry in values.values()),
         stored=FeedEntry.query.count(),
         flagged=FeedEntry.query.filter_by(is_breaking=True).count(),
+        ingested=FeedEntry.query.filter(FeedEntry.ingested_at.isnot(None)).count(),
     )
 
 
@@ -43,7 +44,8 @@ def save_breaking_settings():
         flash("Breaking News settings reset to .env.", "success")
         return redirect(url_for("admin.breaking_settings_page"))
     try:
-        values = {"enabled": request.form.get("enabled") == "true"}
+        values = {"enabled": request.form.get("enabled") == "true",
+                  "catch_up": request.form.get("catch_up") == "true"}
         for name in NUMBERS:
             if name in request.form:
                 values[name] = request.form.get(name, "").strip()

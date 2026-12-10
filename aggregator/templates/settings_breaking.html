@@ -7,7 +7,7 @@
 {% block settings_body %}
 <div class="page-head">
     <h1>Breaking News</h1>
-    <p>Polls the general RSS feeds for headlines every few minutes, so a story that breaks between pipeline runs is noticed sooner. It reads headlines only: nothing is scraped and no model is called. Feeds that are Google News searches are skipped. Off by default.</p>
+    <p>Polls the general RSS feeds for headlines every few minutes, so a story that breaks between pipeline runs is noticed sooner, and, if you want, so runs can fetch the stories that scrolled off a feed in between. The poller reads headlines only: nothing is scraped and no model is called. Feeds that are Google News searches are skipped. Both are off by default.</p>
 </div>
 
 {% include '_flashes.html' %}
@@ -23,6 +23,18 @@
         <label class="switch">
             <span class="visually-hidden">Poll for breaking news</span>
             <input type="checkbox" name="enabled" value="true"{% if values.enabled.value %} checked{% endif %}>
+            <span aria-hidden="true"></span>
+        </label>
+    </div>
+    <div class="row">
+        <span>
+            <span class="row-label">Collect headlines between runs</span>
+            <span class="row-sub">Busy feeds list only their last hour or two of stories, so a run every few hours misses most of them. With this on, the same poller keeps every headline (even with Breaking News off) and each run fetches the ones it hasn't got yet: they are scraped and summarized like any other article. Adds articles, and the time to process them, to every run. {{ ingested }} collected headline{{ '' if ingested == 1 else 's' }} handled by runs so far.
+                {%- if values.catch_up.source == 'admin' %} Set here; <code>{{ env_names.catch_up }}</code> in .env is ignored until reset.{% elif values.catch_up.source == 'env' %} From <code>{{ env_names.catch_up }}</code> in .env.{% else %} Off unless you turn it on here or set <code>{{ env_names.catch_up }}=true</code> in .env.{% endif %}</span>
+        </span>
+        <label class="switch">
+            <span class="visually-hidden">Collect headlines between runs</span>
+            <input type="checkbox" name="catch_up" value="true"{% if values.catch_up.value %} checked{% endif %}>
             <span aria-hidden="true"></span>
         </label>
     </div>

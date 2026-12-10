@@ -7,10 +7,13 @@ All notable changes to MuckScraper are documented here.
 ## [Unreleased]
 
 ### Upgrading
-- **Run `./install.sh` between fetches.** One migration, `d5a9c3e1b7f2`,
-  adds an index on `articles.author` for the Journalists list (an index only;
-  nothing you configured changes). Until it runs, Admin Tools says updates are
-  waiting for the database.
+- **Run `./install.sh` between fetches.** Two migrations, both additive
+  (nothing you configured changes): `d5a9c3e1b7f2` indexes `articles.author`
+  for the Journalists list, and `e8c4a2f6d1b9` adds three nullable columns and
+  an index to `feed_entries` for catch-up. Until they run, Admin Tools says
+  updates are waiting for the database.
+- **New optional setting:** `FEED_CATCH_UP_ENABLED` (default off), also on
+  Settings › Breaking News.
 - **New optional setting:** `VERSION_CHECK` (default on). Set it to `false`
   in `.env`, or use the switch on Admin Tools, to stop the daily new-release
   check.
@@ -35,6 +38,16 @@ All notable changes to MuckScraper are documented here.
   reads), and bylines and outlets link to their lists.
 - Search shows 25, 50 or 100 results a page on every tab (25 by default;
   Stories and Articles were 50).
+- Catch-up, off by default (Settings › Breaking News › Collect headlines
+  between runs, or `FEED_CATCH_UP_ENABLED=true`). Busy feeds list only their
+  last hour or two of stories (the New York Post's 25 entries covered about
+  40 minutes), so a run every few hours never saw most of them: over 42
+  hours, 1,005 of the 2,244 headlines the Breaking News poller collected
+  never became articles. With catch-up on, the same poller runs every few
+  minutes even with the Breaking News bar off, keeps each headline's feed
+  description and byline, and every run, right after its own RSS fetch,
+  sends the ones it doesn't have through normal ingestion. More articles,
+  so runs take longer.
 - Live search in the shared search box (#35, thanks @bballdavis): results
   appear as you type, grouped into stories and articles, with keyboard
   navigation; Enter still runs the full search.

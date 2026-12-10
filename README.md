@@ -140,6 +140,7 @@ muckscraper/
 │   ├── scheduler.py                # Scheduled fetch runner
 │   ├── backfill.py                 # Fills in summaries and reports for older stories (Settings › LLM providers)
 │   ├── breaking_feed.py            # Breaking News: polls the RSS feeds for headlines (opt-in)
+│   ├── feed_catchup.py             # Catch-up: each run fetches the polled headlines it missed (opt-in)
 │   ├── saved_settings.py           # Settings saved from the admin UI, overriding the environment
 │   ├── scraper.py                  # Scrape pipeline and fallback logic
 │   ├── story_grouper.py            # Story clustering logic
@@ -306,6 +307,7 @@ An optional, read-only [MCP](https://modelcontextprotocol.io) server lets an AI 
 - Publish-time duplicate-story filtering for same-event headline candidates
 - At most two stories from one running story per edition, so one big scandal can't fill the page
 - Breaking News bar on Headlines (opt-in): events three or more outlets report within 90 minutes, before the next edition
+- Catch-up (opt-in): busy feeds list only their last hour or two of stories, so the same poller collects every headline between runs and each run fetches the ones that scrolled off before it read the feed
 
 ### News fetching
 - Scheduled multi-topic fetches

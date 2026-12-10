@@ -15,10 +15,11 @@ Headlines the pipeline would refuse (ingestion blocks, betting and gambling,
 promos, opinion, roundups) are neither stored nor counted, so the existing
 filters apply instead of a second set.
 
-Off unless Breaking News is switched on (Settings › Breaking News or
-BREAKING_NEWS_ENABLED). The scheduler calls run_if_due() every minute; it
-polls when the interval has passed, so a changed setting applies without a
-restart.
+Off unless Breaking News or catch-up is switched on (Settings › Breaking
+News, BREAKING_NEWS_ENABLED or FEED_CATCH_UP_ENABLED). With only catch-up on
+it collects headlines but flags nothing. The scheduler calls run_if_due()
+every minute; it polls when the interval has passed, so a changed setting
+applies without a restart.
 """
 import hashlib
 import logging
@@ -253,6 +254,7 @@ def read_headlines(url, etag=None, modified=None, body_hash=None):
     modified, body hash); None for the articles means nothing changed (304, or
     the same bytes as last time). Raises on an HTTP error or a stalled server."""
     from news_fetcher.fetch_and_store_articles import normalize_source_name
+    from news_fetcher.bylines import feed_entry_author
     from news_fetcher.rss_fetcher import _extract_image, _parse_published
     headers = {"User-Agent": feedparser.USER_AGENT}
     if etag:
@@ -279,13 +281,17 @@ def read_headlines(url, etag=None, modified=None, body_hash=None):
         articles.append({
             "title": title, "url": link, "source_name": source_name,
             "published_at": _parse_published(entry), "image_url": _extract_image(entry),
+            # Kept for catch-up, which ingests the entry as the run's RSS fetch would.
+            "description": entry.get("summary", "") or entry.get("description", "") or None,
+            "author": feed_entry_author(entry),
         })
     return articles, etag, modified, digest
 
 
-def poll_feeds(now=None):
+def poll_feeds(now=None, flag=True):
     """Read every enabled general feed, store new headlines, flag breaking
-    events and prune old entries. Returns a small metrics dict."""
+    events (unless `flag` is false: catch-up only) and prune old entries.
+    Returns a small metrics dict."""
     now = now or datetime.utcnow()
     blocks = _block_lists()
     feeds = {row.url for row in RssFeed.query.filter_by(bucket="general", enabled=True).all()}
@@ -306,7 +312,7 @@ def poll_feeds(now=None):
             continue
         articles = [a for a in articles if not is_junk(a["title"], a["url"], *blocks)]
         metrics["new"] += breaking.store_headlines(articles, url, now)
-    metrics["breaking"] = mark_breaking(now)
+    metrics["breaking"] = mark_breaking(now) if flag else 0
     breaking.prune(now)
     logger.info("[Breaking] Polled %(feeds)s feeds: %(new)s new headlines, %(unchanged)s unchanged, "
                 "%(failed)s failed, %(breaking)s breaking", metrics)
@@ -314,13 +320,13 @@ def poll_feeds(now=None):
 
 
 def run_if_due(now_monotonic=None):
-    """The scheduler's once-a-minute job. Does nothing while Breaking News is
-    off (apart from clearing out old entries, hourly); otherwise polls when
-    the interval has passed since the last poll."""
+    """The scheduler's once-a-minute job. Does nothing while Breaking News and
+    catch-up are both off (apart from clearing out old entries, hourly);
+    otherwise polls when the interval has passed since the last poll."""
     global _last_poll, _last_prune
     clock = now_monotonic if now_monotonic is not None else time.monotonic()
     values = breaking.current()
-    if not values["enabled"]:
+    if not breaking.polling_wanted(values):
         _last_poll = None
         if _last_prune is None or clock - _last_prune >= 3600:
             _last_prune = clock
@@ -329,4 +335,4 @@ def run_if_due(now_monotonic=None):
     if _last_poll is not None and clock - _last_poll < values["poll_minutes"] * 60 - 5:
         return None
     _last_poll = clock
-    return poll_feeds()
+    return poll_feeds(flag=values["enabled"])

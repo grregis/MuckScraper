@@ -629,11 +629,14 @@ class FeedEntry(db.Model):
     aggregator/breaking.py). Only the headline, link, outlet and time are kept;
     no page is fetched and no model is called. `outlet_count`, `is_breaking`
     and `cluster_id` are set by the poller: `cluster_id` is the first entry
-    that reported the same event, so an event shows once."""
+    that reported the same event, so an event shows once. With catch-up on, a
+    run ingests the entries that aren't articles yet, so stories that scroll off
+    a busy feed between runs are still fetched."""
     __tablename__ = "feed_entries"
     __table_args__ = (
         db.Index("ix_feed_entries_published_at", "published_at"),
         db.Index("ix_feed_entries_breaking", "is_breaking", "published_at"),
+        db.Index("ix_feed_entries_ingest", "ingested_at", "first_seen_at"),
     )
 
     id            = db.Column(db.Integer, primary_key=True)
@@ -648,3 +651,9 @@ class FeedEntry(db.Model):
     outlet_count  = db.Column(db.Integer, nullable=False, default=1, server_default="1")
     is_breaking   = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     cluster_id    = db.Column(db.Integer, nullable=True)
+    # Catch-up (news_fetcher/feed_catchup.py): the feed's description (the
+    # fallback text ingestion uses when a page can't be read), its byline, and
+    # when a run turned the entry into an article or refused it.
+    description   = db.Column(db.Text, nullable=True)
+    author        = db.Column(db.String(300), nullable=True)
+    ingested_at   = db.Column(db.DateTime, nullable=True)

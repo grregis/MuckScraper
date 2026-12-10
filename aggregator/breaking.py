@@ -7,6 +7,13 @@ page is scraped and no model is called. An event several outlets report at
 once is flagged `is_breaking`, as is one a feed marks ("BREAKING:", "LIVE:")
 that at least two outlets carry.
 
+Catch-up ("Collect headlines between runs", FEED_CATCH_UP_ENABLED) uses the
+same poller for a different job: busy feeds list only their last hour or two
+of stories, so a run every few hours misses most of them. With it on, the
+poller runs even while the bar is off, keeps each headline's description and
+byline, and every run ingests the ones that aren't articles yet
+(news_fetcher/feed_catchup.py).
+
 This module holds the settings, the storage and the cleanup. The settings are
 saved as one JSON AppSetting and fall back to the environment variable of the
 same name, then to the default, like the other switches that can be set in
@@ -36,13 +43,16 @@ KEEP = timedelta(days=3)
 # A feed-marked headline ("BREAKING:") still needs this many outlets.
 MIN_MARKED_OUTLETS = 2
 
-# name: (environment variable, default, lowest, highest). "enabled" is a flag.
+# name: (environment variable, default, lowest, highest). "enabled" and
+# "catch_up" are flags.
 FIELDS = {
     "enabled": ("BREAKING_NEWS_ENABLED", False, None, None),
+    "catch_up": ("FEED_CATCH_UP_ENABLED", False, None, None),
     "poll_minutes": ("BREAKING_POLL_MINUTES", 10, 1, 1440),
     "min_outlets": ("BREAKING_MIN_OUTLETS", 3, 2, 20),
     "span_minutes": ("BREAKING_SPAN_MINUTES", 90, 10, 720),
 }
+FLAGS = ("enabled", "catch_up")
 _TRUE_WORDS = ("1", "true", "yes", "on")
 
 
@@ -61,7 +71,7 @@ def _saved():
 def _clean(name, value):
     """`value` as the setting's type, or None when it isn't usable."""
     _, _, low, high = FIELDS[name]
-    if name == "enabled":
+    if name in FLAGS:
         return value if isinstance(value, bool) else None
     try:
         number = int(value)
@@ -81,7 +91,7 @@ def settings():
             continue
         raw = os.environ.get(env_name, "").strip()
         if raw:
-            value = raw.lower() in _TRUE_WORDS if name == "enabled" else _clean(name, raw)
+            value = raw.lower() in _TRUE_WORDS if name in FLAGS else _clean(name, raw)
             if value is not None:
                 result[name] = {"value": value, "source": "env"}
                 continue
@@ -122,6 +132,12 @@ def enabled():
     return current()["enabled"]
 
 
+def polling_wanted(values=None):
+    """Whether the poller should run: for the Breaking News bar, catch-up, or both."""
+    values = values or current()
+    return values["enabled"] or values["catch_up"]
+
+
 # Storing (the poller) ---------------------------------------------------
 
 def normalize_url(url):
@@ -154,6 +170,8 @@ def store_headlines(articles, feed_url, now=None):
             source_name=(a.get("source_name") or urlparse(link).netloc or "Unknown")[:200],
             feed_url=(feed_url or "")[:2000] or None,
             image_url=(a.get("image_url") or "")[:2000] or None,
+            description=(a.get("description") or None),
+            author=(a.get("author") or "")[:300] or None,
             published_at=published, first_seen_at=now))
     if not rows:
         return 0
@@ -175,6 +193,7 @@ def store_headlines(articles, feed_url, now=None):
                     db.session.add(FeedEntry(
                         url=row.url, link=row.link, title=row.title, source_name=row.source_name,
                         feed_url=row.feed_url, image_url=row.image_url,
+                        description=row.description, author=row.author,
                         published_at=row.published_at, first_seen_at=row.first_seen_at))
                 added += 1
             except IntegrityError:

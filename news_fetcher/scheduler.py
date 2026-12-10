@@ -939,6 +939,26 @@ def run_all_fetches(run_full_pipeline=True):
                 "reason": str(e),
             }
 
+        # Catch-up: the headlines the poller collected since the last run that
+        # scrolled off their feed before this run read it (news_fetcher/feed_catchup.py).
+        try:
+            from aggregator import breaking
+            if breaking.current()["catch_up"]:
+                from news_fetcher.feed_catchup import ingest_polled_headlines
+                catchup_metrics = ingest_polled_headlines()
+                run_metrics["rss_catchup"] = catchup_metrics
+                for key in ("input_articles", "stored", "new_outlets", "stories_touched"):
+                    run_metrics["totals"][key] += catchup_metrics.get(key, 0)
+                for key in ("skipped", "scrape_statuses", "bias_buckets", "bias_sources"):
+                    _merge_counts(run_metrics["totals"][key], catchup_metrics.get(key))
+            else:
+                run_metrics["rss_catchup"] = {"status": "skipped", "reason": "catch_up_off"}
+        except Exception as e:
+            db.session.rollback()
+            logging.error(f"Error in RSS catch-up: {e}")
+            run_metrics["status"] = "partial_error"
+            run_metrics["rss_catchup"] = {"status": "error", "reason": str(e)}
+
         # Op/Ed feeds go to their own table; their counts stay out of the news totals.
         try:
             run_metrics["oped_rss"] = fetch_and_store_oped_rss()
