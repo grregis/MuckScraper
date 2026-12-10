@@ -293,14 +293,24 @@ def directory_name(name):
 bar or "for" ("Eli Hoff | Post-Dispatch"), stays as written.
     A guess for names written family-name first or with two surnames; it only
     decides where a name is filed, and the filter still finds every part."""
-    words = (name or "").split()
+    text = (name or "").strip()
+    # A note in brackets stays at the end ("Wong, Anna (Economist)"); a
+    # sponsored byline is an advertiser, not a journalist, and stays as written.
+    note = re.search(r"\s*\(([^()]*)\)\s*$", text)
+    if note:
+        if "sponsor" in note.group(1).casefold():
+            return name
+        flipped = directory_name(text[:note.start()])
+        return f"{flipped} ({note.group(1)})"
+    # Stray punctuation ("Dee-Ann Durbin -") isn't a word of the name.
+    words = [word for word in text.split() if any(ch.isalnum() for ch in word)]
     suffix = None
     if len(words) > 2 and words[-1].casefold() in _NAME_SUFFIXES:
         suffix = words.pop()
     if len(words) < 2:
-        return name
+        return " ".join(words) or name
     # Not a plain name: an outlet after a bar or "for", or ordinary words.
-    if any(word in ("|", "for", "For", "FOR") or "|" in word for word in words):
+    if "|" in text or any(word in ("for", "For", "FOR") for word in words):
         return name
     if words[0][:1].islower() and not _is_particle(words[0]):
         return name
