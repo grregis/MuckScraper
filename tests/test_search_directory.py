@@ -239,3 +239,36 @@ def test_directory_name():
     assert sp.directory_name("Zach Dooley For LAKingsInsider.com") == "Zach Dooley For LAKingsInsider.com"
     assert sp.directory_name("the Visual Journalism Team") == "the Visual Journalism Team"
     assert sp.directory_name("Anne d'Arcy") == "d'Arcy, Anne"
+
+
+# Sorting the directories ----------------------------------------------------
+
+def test_sort_directory_columns_and_missing_values_last():
+    entries = [
+        {"name": "B Outlet", "display": "B Outlet", "bias": 4.0, "articles": 5, "latest": datetime(2026, 12, 1), "outlets": ["x"]},
+        {"name": "A Outlet", "display": "A Outlet", "bias": None, "articles": 9, "latest": datetime(2026, 12, 3), "outlets": ["x", "y"]},
+        {"name": "C Outlet", "display": "C Outlet", "bias": 2.0, "articles": 1, "latest": datetime(2026, 12, 2), "outlets": []},
+    ]
+    names = lambda key, desc: [e["name"] for e in sp.sort_directory(entries, key, desc)]
+    assert names("name", False) == ["A Outlet", "B Outlet", "C Outlet"]
+    assert names("name", True) == ["C Outlet", "B Outlet", "A Outlet"]
+    assert names("articles", True) == ["A Outlet", "B Outlet", "C Outlet"]
+    assert names("latest", True) == ["A Outlet", "C Outlet", "B Outlet"]
+    assert names("outlets", True) == ["A Outlet", "B Outlet", "C Outlet"]
+    # Unrated (no leaning) goes last whichever way.
+    assert names("leaning", False) == ["C Outlet", "B Outlet", "A Outlet"]
+    assert names("leaning", True) == ["B Outlet", "C Outlet", "A Outlet"]
+
+
+def test_directory_sort_links_keep_the_filter_and_order_the_rows(app):
+    _seed()
+    client = _client(app)
+    html = _get(client, tab="journalists", sort="articles", dir="desc")
+    rows = [line for line in html.splitlines() if '<td class="col-title"><a' in line]
+    assert "Doe, Jane" in rows[0]                      # 4 articles, the most
+    assert "Articles ▼" in html
+    # The header links keep the filter; the Articles link now reverses.
+    filtered = _get(client, tab="journalists", q="o", sort="articles", dir="desc")
+    assert "sort=articles&amp;dir=asc" in filtered and "q=o" in filtered
+    # Unknown sort keys fall back to A to Z.
+    assert "A to Z" in _get(client, tab="outlets", sort="bogus")

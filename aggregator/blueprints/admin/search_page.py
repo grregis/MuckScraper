@@ -515,6 +515,7 @@ def _outlet_entries():
         "kind": "outlet",
         "articles": count,
         "latest": latest,
+        "bias": bias,
         "bias_chip": _bias_chip(bias),
         "link": {"outlet": outlet_id},
     } for outlet_id, name, bias, count, latest in rows if name]
@@ -779,6 +780,32 @@ def _filter_chip(filters, base_args):
     }
 
 
+# (key, label, numeric, default direction) for the directory columns.
+DIRECTORY_COLUMNS = {
+    "outlets": [("name", "Outlet", False, "asc"), ("leaning", "Leaning", True, "asc"),
+                ("articles", "Articles", True, "desc"), ("latest", "Latest article", False, "desc")],
+    "journalists": [("name", "Journalist", False, "asc"), ("outlets", "Outlets", True, "desc"),
+                    ("articles", "Articles", True, "desc"), ("latest", "Latest article", False, "desc")],
+}
+
+
+def sort_directory(entries, key, descending):
+    """Entries sorted by a column, name breaking ties; entries with no value
+    (an unrated outlet's leaning) go last either way."""
+    by_name = sorted(entries, key=lambda e: (_sort_name(e.get("display", e["name"])), e["name"]))
+    if key == "name":
+        return list(reversed(by_name)) if descending else by_name
+    value = {
+        "leaning": lambda e: e.get("bias"),
+        "outlets": lambda e: len(e.get("outlets") or []),
+        "articles": lambda e: e["articles"],
+        "latest": lambda e: e["latest"],
+    }[key]
+    present = [e for e in by_name if value(e) is not None]
+    missing = [e for e in by_name if value(e) is None]
+    return sorted(present, key=value, reverse=descending) + missing
+
+
 def _directory_page(tab, text_query, page):
     """The Outlets or Journalists tab: an alphabetical list, a letter at a time
     or narrowed by `q`. With the X-Directory-Fragment header it returns just
@@ -788,6 +815,25 @@ def _directory_page(tab, text_query, page):
         letter = None
     entries = directory_entries(tab)
     shown = filter_directory(entries, None if text_query else letter, text_query)
+    columns = DIRECTORY_COLUMNS[tab]
+    defaults = {key: direction for key, _, _, direction in columns}
+    sort_key = request.args.get("sort")
+    if sort_key not in defaults:
+        sort_key = None              # A to Z, or best match while filtering
+    descending = request.args.get("dir", defaults.get(sort_key, "asc")) == "desc"
+    if sort_key:
+        shown = sort_directory(shown, sort_key, descending)
+    keep = {k: v for k, v in (("q", text_query), ("letter", None if text_query else letter)) if v}
+    header = []
+    for key, label, numeric, default_dir in columns:
+        active = key == sort_key or (sort_key is None and key == "name" and not text_query)
+        is_desc = descending if key == sort_key else False
+        next_dir = ("asc" if is_desc else "desc") if active else default_dir
+        header.append({
+            "key": key, "label": label, "numeric": numeric,
+            "href": url_for("admin.search_page", tab=tab, sort=key, dir=next_dir, **keep),
+            "arrow": ("▼" if is_desc else "▲") if active else "",
+        })
     total_pages = max(1, -(-len(shown) // DIRECTORY_PER_PAGE))
     page = min(page, total_pages)
     start = (page - 1) * DIRECTORY_PER_PAGE
@@ -800,6 +846,9 @@ def _directory_page(tab, text_query, page):
         letter=None if text_query else letter,
         letters=[(key, letter_counts.get(key, 0)) for key in LETTERS],
         entries=shown[start:start + DIRECTORY_PER_PAGE],
+        columns=header,
+        sort_key=sort_key,
+        sort_dir="desc" if descending else "asc",
         total=len(shown),
         all_total=len(entries),
         page=page,

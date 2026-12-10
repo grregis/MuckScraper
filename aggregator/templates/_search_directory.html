@@ -4,10 +4,10 @@
 {% from 'pagination.html' import pager %}
 <div id="directory-list">
     <nav class="letters" aria-label="Jump to letter">
-        <a href="{{ url_for('admin.search_page', tab=tab) }}" class="letter {{ 'active' if not letter and not q }}">All</a>
+        <a href="{{ url_for('admin.search_page', tab=tab, sort=sort_key, dir=sort_dir if sort_key else None) }}" class="letter {{ 'active' if not letter and not q }}">All</a>
         {%- for key, count in letters %}
         {%- if count %}
-        <a href="{{ url_for('admin.search_page', tab=tab, letter=key) }}" class="letter {{ 'active' if letter == key }}" title="{{ '{:,}'.format(count) }}">{{ key }}</a>
+        <a href="{{ url_for('admin.search_page', tab=tab, letter=key, sort=sort_key, dir=sort_dir if sort_key else None) }}" class="letter {{ 'active' if letter == key }}" title="{{ '{:,}'.format(count) }}">{{ key }}</a>
         {%- else %}
         <span class="letter empty-letter" aria-disabled="true">{{ key }}</span>
         {%- endif %}
@@ -18,7 +18,7 @@
         {{ '{:,}'.format(total) }} {{ 'outlet' if tab == 'outlets' else 'journalist' }}{{ '' if total == 1 else 's' }}
         {%- if q %} matching “{{ q }}”{% elif letter %} under {{ letter }}{% endif %}
         {%- if q or letter %} of {{ '{:,}'.format(all_total) }}{% endif %}
-        · all time, A to Z
+        · all time{% if not sort_key %}{{ ', best match first' if q else ', A to Z' }}{% endif %}
         {%- if tab == 'journalists' %} · articles with no byline are listed as “&lt;Outlet&gt; coverage”{% endif %}
     </div>
 
@@ -26,10 +26,9 @@
         <table class="results directory">
             <thead>
                 <tr>
-                    <th class="col-title">{{ 'Outlet' if tab == 'outlets' else 'Journalist' }}</th>
-                    {% if tab == 'outlets' %}<th class="col-num">Leaning</th>{% else %}<th class="col-outlet">Outlets</th>{% endif %}
-                    <th class="col-num">Articles</th>
-                    <th class="col-date">Latest article</th>
+                    {% for col in columns %}
+                    <th class="{{ {'name': 'col-title', 'outlets': 'col-outlet', 'latest': 'col-date'}.get(col.key, 'col-num') }}"{% if col.arrow %} aria-sort="{{ 'descending' if col.arrow == '▼' else 'ascending' }}"{% endif %}><a href="{{ col.href }}">{{ col.label }} {{ col.arrow }}</a></th>
+                    {% endfor %}
                 </tr>
             </thead>
             <tbody>

@@ -282,6 +282,7 @@
         {% if tab in ('outlets', 'journalists') %}
         <form method="get" action="{{ url_for('admin.search_page') }}" class="directory-form" id="directory-form" role="search">
             <input type="hidden" name="tab" value="{{ tab }}">
+            {% if sort_key %}<input type="hidden" name="sort" value="{{ sort_key }}"><input type="hidden" name="dir" value="{{ sort_dir }}">{% endif %}
             <input type="search" name="q" value="{{ q }}" autocomplete="off" id="directory-filter"
                    placeholder="{{ 'Filter outlets by name…' if tab == 'outlets' else 'Filter journalists by name…' }}"
                    aria-label="{{ 'Filter outlets by name' if tab == 'outlets' else 'Filter journalists by name' }}">
