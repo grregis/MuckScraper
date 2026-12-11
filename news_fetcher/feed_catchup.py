@@ -17,10 +17,19 @@ grouping), and every entry it looked at is marked `ingested_at` so a refused
 one isn't tried again.
 
 No model call happens here beyond what ingestion does for any article.
+
+Catch-up leaves out sports, celebrity and lifestyle sections (Regis,
+2026-12-11). The busy feeds are general feeds that carry a whole site: of the
+551 articles the first catch-up stored, 306 were sports or gossip, mostly the
+New York Post's sports pages and Page Six. Those entries are marked looked at
+without being ingested (counted as `catchup_section`). The run's own fetch is
+unchanged: it still stores whatever its feeds list at run time.
 """
 import logging
+import re
 from collections import defaultdict
 from datetime import datetime, timedelta
+from urllib.parse import urlsplit
 
 from aggregator.models import Article, FeedEntry, RssFeed, db
 
@@ -31,6 +40,32 @@ logger = logging.getLogger(__name__)
 MAX_AGE = timedelta(hours=30)
 # store_articles() is called per feed in batches of this size.
 BATCH = 50
+
+# First path section (after an optional /yyyy/mm/dd/) that catch-up leaves out.
+# Measured on the first catch-up (2026-12-11): these sections were 95% sports
+# or celebrity/lifestyle; news sections (us-news, politics, business, health,
+# world-news) were mostly news and stay in.
+SKIP_SECTIONS = frozenset({
+    "sports", "sport", "outkick-sports", "lifestyle", "entertainment", "style",
+    "celebrity-news", "hollywood", "travel", "real-estate", "fashion", "food",
+    "shopping", "horoscopes",
+})
+# Hosts that are all celebrity/lifestyle (the New York Post's feed carries them).
+SKIP_HOSTS = frozenset({"pagesix.com", "decider.com"})
+_DATE_PREFIX = re.compile(r"^\d{4}/\d{2}/\d{2}/")
+
+
+def skipped_section(url):
+    """True for an entry in a sports/celebrity/lifestyle section or host."""
+    parts = urlsplit(url or "")
+    host = (parts.hostname or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    if host in SKIP_HOSTS:
+        return True
+    path = _DATE_PREFIX.sub("", parts.path.lstrip("/"))
+    first = path.split("/", 1)[0].lower()
+    return first in SKIP_SECTIONS
 
 
 def _empty_metrics():
@@ -102,13 +137,19 @@ def ingest_polled_headlines(now=None, store=None):
 
     stored = _stored_urls({e.url for e in entries})
     waiting = []
+    left_out = 0
     for entry in entries:
         if entry.url in stored:
             # The run's own fetch (or an earlier run) already has it.
             metrics["already_stored"] += 1
             entry.ingested_at = now
+        elif skipped_section(entry.link) or skipped_section(entry.url):
+            left_out += 1
+            entry.ingested_at = now
         else:
             waiting.append(entry)
+    if left_out:
+        metrics["skipped"]["catchup_section"] = left_out
     db.session.commit()
 
     feeds = {}
@@ -147,6 +188,7 @@ def ingest_polled_headlines(now=None, store=None):
             per["entries"] += len(batch)
             per["stored"] += result.get("stored", 0)
 
-    logger.info("[RSS catch-up] %s polled headlines: %s already stored, %s sent to ingestion, %s stored",
-                metrics["entries"], metrics["already_stored"], metrics["input_articles"], metrics["stored"])
+    logger.info("[RSS catch-up] %s polled headlines: %s already stored, %s sports/celebrity left out, "
+                "%s sent to ingestion, %s stored",
+                metrics["entries"], metrics["already_stored"], left_out, metrics["input_articles"], metrics["stored"])
     return metrics

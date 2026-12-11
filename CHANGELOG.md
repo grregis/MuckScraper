@@ -46,8 +46,12 @@ All notable changes to MuckScraper are documented here.
   never became articles. With catch-up on, the same poller runs every few
   minutes even with the Breaking News bar off, keeps each headline's feed
   description and byline, and every run, right after its own RSS fetch,
-  sends the ones it doesn't have through normal ingestion. More articles,
-  so runs take longer.
+  sends the ones it doesn't have through normal ingestion. It leaves out
+  sports, celebrity and lifestyle sections (`/sports/`, `/lifestyle/`,
+  Page Six and the like): on the first night they were 306 of 551 articles.
+  When "analyse every story" is on, it skips one-outlet stories whose only
+  new articles came from catch-up, until a second outlet joins them. More
+  articles (about 200 a day on this install), so runs take a little longer.
 - Byline backfill for articles stored before bylines were recorded:
   `docker compose exec scheduler python -m news_fetcher.byline_backfill start
   --keep-going` (also `stop`, `status`, `reset`). It fetches each older

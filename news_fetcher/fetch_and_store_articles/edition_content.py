@@ -405,8 +405,16 @@ def _analyze_all_max_seconds():
 
 def stories_to_analyze(since):
     """Stories with an article fetched since `since`, biggest first, so a run
-    cut short by the time limit has done the stories with most coverage."""
-    from sqlalchemy import func
+    cut short by the time limit has done the stories with most coverage.
+
+    Leaves out one-outlet stories whose new articles all came from catch-up
+    (Regis, 2026-12-11): the first catch-up touched 535 stories, mostly one
+    New York Post or Fox News article each, and analysing them ran this step
+    into its time limit. Such a story is picked up as soon as a second outlet
+    joins it, or when a run's own fetch adds to it."""
+    from sqlalchemy import and_, case, exists, func
+
+    from aggregator.models import FeedEntry
 
     rows = (
         db.session.query(Story.id)
@@ -416,7 +424,33 @@ def stories_to_analyze(since):
         .order_by(func.count(Article.id).desc(), func.max(Article.fetched_at).desc())
         .all()
     )
-    return [story_id for (story_id,) in rows]
+    story_ids = [story_id for (story_id,) in rows]
+    if not story_ids:
+        return story_ids
+
+    # A catch-up article is one whose feed entry was marked looked at before
+    # the article was stored (the run's own fetch stores first, then catch-up
+    # marks the entries it already has).
+    recent = Article.fetched_at >= since
+    from_catch_up = exists().where(and_(FeedEntry.url == Article.url,
+                                        FeedEntry.ingested_at <= Article.fetched_at))
+    catch_up_only = set()
+    for start in range(0, len(story_ids), 500):
+        chunk = story_ids[start:start + 500]
+        catch_up_only.update(
+            story_id for (story_id,) in (
+                db.session.query(Article.story_id)
+                .filter(Article.story_id.in_(chunk))
+                .group_by(Article.story_id)
+                .having(func.count(func.distinct(Article.source)) == 1)
+                .having(func.sum(case((recent, 1), else_=0))
+                        == func.sum(case((and_(recent, from_catch_up), 1), else_=0)))
+                .all()
+            )
+        )
+    if catch_up_only:
+        logger.info(f"[AnalyzeAll] Leaving out {len(catch_up_only)} one-outlet stories with only catch-up articles")
+    return [story_id for story_id in story_ids if story_id not in catch_up_only]
 
 
 def analyze_all_recent_stories(lookback_hours=ANALYZE_ALL_LOOKBACK_HOURS):
