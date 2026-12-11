@@ -141,6 +141,7 @@ muckscraper/
 │   ├── backfill.py                 # Fills in summaries and reports for older stories (Settings › LLM providers)
 │   ├── breaking_feed.py            # Breaking News: polls the RSS feeds for headlines (opt-in)
 │   ├── feed_catchup.py             # Catch-up: each run fetches the polled headlines it missed (opt-in)
+│   ├── byline_backfill.py          # Fills in bylines of articles stored before bylines were recorded
 │   ├── saved_settings.py           # Settings saved from the admin UI, overriding the environment
 │   ├── scraper.py                  # Scrape pipeline and fallback logic
 │   ├── story_grouper.py            # Story clustering logic

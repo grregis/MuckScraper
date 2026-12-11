@@ -48,6 +48,15 @@ All notable changes to MuckScraper are documented here.
   description and byline, and every run, right after its own RSS fetch,
   sends the ones it doesn't have through normal ingestion. More articles,
   so runs take longer.
+- Byline backfill for articles stored before bylines were recorded:
+  `docker compose exec scheduler python -m news_fetcher.byline_backfill start
+  --keep-going` (also `stop`, `status`, `reset`). It fetches each older
+  article's page once, reads the author the page declares, and cleans it with
+  ingestion's rules; no model is involved. Readable articles only, newest
+  first, at most one request a second per site, and a site that refuses five
+  times in a row is left alone. It stops for pipeline runs (and 10 minutes
+  before one) and, with `--keep-going`, starts again after them. Articles it
+  can't find a byline for keep the dash in the Journalists list.
 - Live search in the shared search box (#35, thanks @bballdavis): results
   appear as you type, grouped into stories and articles, with keyboard
   navigation; Enter still runs the full search.

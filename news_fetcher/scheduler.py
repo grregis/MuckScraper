@@ -1269,6 +1269,8 @@ if __name__ == "__main__":
         db.create_all()
         # A backfill marked running died with the previous process.
         backfill.mark_interrupted_at_startup()
+        from news_fetcher import byline_backfill
+        byline_backfill.mark_interrupted_at_startup()
         # A resumed backfill that runs out of work lets the box shut down.
         backfill.SUSPEND_HOOK = _notify_n8n
         # Only fetch on startup if enough time has passed. The run itself is a
@@ -1333,6 +1335,27 @@ if __name__ == "__main__":
         id="backfill_poll",
         name="Backfill request check",
         replace_existing=True,
+    )
+
+    # Byline backfill (news_fetcher/byline_backfill.py): start requests, and
+    # restarting a keep-going pass after the run that stopped it.
+    def poll_byline_backfill():
+        from news_fetcher import byline_backfill
+        try:
+            byline_backfill.poll(app)
+        except Exception:
+            logging.exception("[Byline backfill] Poll failed")
+
+    logging.getLogger("apscheduler.executors.default").addFilter(
+        lambda record: "Byline backfill check" not in record.getMessage())
+    scheduler.add_job(
+        poll_byline_backfill,
+        trigger=IntervalTrigger(seconds=30),
+        id="byline_backfill_poll",
+        name="Byline backfill check",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
     )
 
     # Breaking News (news_fetcher/breaking_feed.py): checked every minute, polls
