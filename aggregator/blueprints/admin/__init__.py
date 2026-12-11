@@ -46,4 +46,4 @@ from ._tasks import reconcile_orphaned_task_statuses  # noqa: E402,F401
 
 from . import settings_nav, llm_settings  # noqa: E402,F401
 
-from . import source_keys, breaking_settings  # noqa: E402,F401
+from . import source_keys, breaking_settings, allsides_settings  # noqa: E402,F401

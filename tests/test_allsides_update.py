@@ -1,0 +1,151 @@
+"""Updating outlet ratings by pasting the AllSides list (Settings › AllSides
+ratings; news_fetcher/allsides_lookup.py). In-memory SQLite."""
+import os
+import unittest
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+from unittest import mock
+
+from news_fetcher import allsides_lookup as al
+
+# Two shapes a copied page can take: name and rating on one line (a table),
+# or on separate lines with counts and labels around them.
+TWO_LINES = """AllSides Media Bias Ratings
+Showing 1-6 of 6
+ABC News (Online)
+AllSides Rating: Lean Left
+1,234 agree / 567 disagree
+Community feedback
+Fox News Digital
+Right
+Rating: Right
+New York Times (Opinion)
+Left
+New York Times (News)
+Lean Left
+Center for American Progress
+Left
+Some Mixed Outlet
+Mixed
+Lean Right
+"""
+TABLE = "News Source\tRating\nReuters\tCenter\nThe Guardian\tLean Left\nCNN Digital\tLean Left\nReuters\tLeft\n"
+
+
+class ParseTests(unittest.TestCase):
+    def test_name_and_rating_on_separate_lines(self):
+        parsed = al.parse_paste(TWO_LINES)
+        self.assertEqual(parsed["entries"], [("ABC News (Online)", 2), ("Fox News Digital", 5),
+                                             ("New York Times (News)", 2), ("Center for American Progress", 1)])
+        self.assertEqual(parsed["opinion"], ["New York Times (Opinion)"])
+        self.assertEqual(parsed["mixed"], ["Some Mixed Outlet"])
+        self.assertEqual(parsed["orphans"], 1)          # the last "Lean Right" has no name before it
+
+    def test_table_rows_and_first_rating_wins(self):
+        parsed = al.parse_paste(TABLE)
+        self.assertEqual(parsed["entries"], [("Reuters", 3), ("The Guardian", 2), ("CNN Digital", 2)])
+        self.assertEqual(parsed["conflicts"], ["Reuters"])
+
+    def test_empty_and_junk(self):
+        self.assertEqual(al.parse_paste("")["entries"], [])
+        self.assertEqual(al.parse_paste("hello\nworld\n123")["entries"], [])
+
+    def test_name_key_matches_allsides_spellings(self):
+        for allsides, ours in (("CNN Digital", "CNN"), ("ABC News (Online)", "ABC News"),
+                               ("The Guardian", "Guardian"), ("New York Times (News)", "New York Times"),
+                               ("NPR (Online News)", "NPR"), ("Fox News Digital", "Fox News"),
+                               ("Wall Street Journal (News)", "WSJ"), ("PBS NewsHour", "PBS News")):
+            self.assertEqual(al.name_key(allsides), al.name_key(ours), allsides)
+        self.assertNotEqual(al.name_key("Fox Business"), al.name_key("Fox News"))
+
+
+class UpdateTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from aggregator import create_app
+        with mock.patch.dict(os.environ, {"SECRET_KEY": "allsides-test", "DATABASE_URL": "sqlite://"}):
+            cls.app = create_app()
+        cls.app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
+
+    def setUp(self):
+        from aggregator import db
+        self.ctx = self.app.app_context()
+        self.ctx.push()
+        db.create_all()
+        al.invalidate_cache()
+        self.db = db
+
+    def tearDown(self):
+        self.db.session.remove()
+        self.db.drop_all()
+        al.invalidate_cache()
+        self.ctx.pop()
+
+    def _outlets(self):
+        from aggregator.models import Article, Outlet
+        cnbc = Outlet(name="CNBC", bias_score=4.0, bias_source=None)
+        cnn = Outlet(name="CNN", bias_score=2.0, bias_source="allsides", allsides_bias_score=2.0)
+        self.db.session.add_all([cnbc, cnn])
+        self.db.session.flush()
+        self.db.session.add(Article(title="Markets", url="https://cnbc.example/1", source="CNBC",
+                                    outlet_id=cnbc.id, bias_score=4.0))
+        self.db.session.commit()
+
+    def test_plan_files_under_our_name_and_shows_current_rating(self):
+        self._outlets()
+        rows = al.plan_update([("CNBC", 3), ("CNN Digital", 2), ("Brand New Outlet", 4)],
+                              {"CNBC": 4.0, "CNN": 2.0})
+        by = {r["allsides"]: r for r in rows}
+        self.assertEqual((by["CNBC"]["ours"], by["CNBC"]["old"], by["CNBC"]["in_db"]), ("CNBC", 4, True))
+        self.assertEqual((by["CNN Digital"]["ours"], by["CNN Digital"]["old"]), ("CNN", 2))
+        self.assertEqual((by["Brand New Outlet"]["in_db"], by["Brand New Outlet"]["old"]), (False, None))
+
+    def test_saved_ratings_win_over_the_list_and_reset_the_timer(self):
+        from aggregator.models import AppSetting
+        self.assertEqual(al.get_allsides_score("Reuters"), 3.0)
+        self.assertTrue(al.update_status()["due"])
+        now = datetime(2026, 12, 11, 12, 0)
+        al.save_update([{"allsides": "Reuters", "ours": "Reuters", "old": 3, "new": 2, "in_db": True}], now=now)
+        self.db.session.commit()
+        self.assertEqual(al.get_allsides_score("Reuters"), 2.0)
+        self.assertEqual(AppSetting.query.get("last_allsides_sync").value, now.isoformat())
+        status = al.update_status(now=now + timedelta(days=29))
+        self.assertFalse(status["due"])
+        self.assertEqual((status["pasted"], status["changed"]), (1, 1))
+        self.assertTrue(al.update_status(now=now + timedelta(days=30))["due"])
+
+    def _admin(self):
+        return mock.patch("aggregator.permissions.current_user",
+                          SimpleNamespace(is_authenticated=True, has_role=lambda minimum: True))
+
+    def test_page_is_admin_only(self):
+        reader = SimpleNamespace(is_authenticated=True, has_role=lambda minimum: minimum == "reader")
+        with mock.patch("aggregator.permissions.current_user", reader):
+            client = self.app.test_client()
+            self.assertEqual(client.get("/admin/settings/allsides").status_code, 403)
+            self.assertEqual(client.post("/admin/settings/allsides", data={"paste": TABLE}).status_code, 403)
+
+    def test_preview_changes_nothing_and_apply_updates_outlets_and_articles(self):
+        from aggregator.models import AppSetting, Article, Outlet
+        self._outlets()
+        with self._admin(), mock.patch.dict(os.environ, {"SECRET_KEY": "allsides-test", "DATABASE_URL": "sqlite://"}):
+            client = self.app.test_client()
+            page = client.get("/admin/settings/allsides")
+            self.assertEqual(page.status_code, 200)
+            self.assertIn(b"allsides.com/media-bias/ratings", page.data)
+            self.assertIn(b"Update due", page.data)
+            preview = client.post("/admin/settings/allsides", data={"paste": "CNBC\tCenter\nCNN Digital\tLean Left\n"})
+            self.assertEqual(preview.status_code, 200)
+            self.assertIn(b"Apply these ratings", preview.data)
+            self.assertIsNone(AppSetting.query.get(al.RATINGS_SETTING))
+            client.post("/admin/settings/allsides", data={"paste": "CNBC\tCenter\nCNN Digital\tLean Left\n",
+                                                          "action": "apply"})
+        cnbc = Outlet.query.filter_by(name="CNBC").one()
+        self.assertEqual((cnbc.bias_score, cnbc.bias_source), (3.0, "allsides"))
+        self.assertEqual(Article.query.one().bias_score, 3.0)
+        self.assertFalse(al.update_status()["due"])
+
+    def test_nothing_found_says_so(self):
+        with self._admin():
+            page = self.app.test_client().post("/admin/settings/allsides", data={"paste": "just some text"})
+        self.assertIn(b"No ratings found", page.data)

@@ -1,0 +1,107 @@
+{#- Settings › AllSides ratings (admin.allsides_settings_page,
+    blueprints/admin/allsides_settings.py): paste the AllSides ratings list,
+    preview what changes, apply. -#}
+{% extends 'settings_base.html' %}
+{% block title %}AllSides ratings{% endblock %}
+{% block settings_key %}allsides{% endblock %}
+{% block settings_body %}
+{%- macro rating(score) -%}
+{%- if score -%}<span class="as-rating as-r{{ score }}">{{ labels[score] }}</span>{%- else -%}<span class="as-none">none</span>{%- endif -%}
+{%- endmacro %}
+<div class="page-head">
+    <h1>AllSides ratings</h1>
+    <p>Outlet bias ratings come from AllSides where it rates the outlet, and from the model otherwise. AllSides doesn't allow scripts to read its site, so the ratings are updated by hand: copy the list from AllSides and paste it here, about once a month.</p>
+</div>
+
+{% include '_flashes.html' %}
+
+<div class="panel">
+    <div class="row">
+        <span>
+            <span class="row-label">Last updated from AllSides</span>
+            <span class="row-sub">
+            {%- if status.updated_at %}{{ status.updated_at | local_datetime }} ({{ status.days }} day{{ '' if status.days == 1 else 's' }} ago): {{ status.pasted }} outlets read, {{ status.changed }} ratings changed. {{ status.stored }} pasted ratings in use, on top of the {{ status.builtin }} names in the built-in list.
+            {%- else %}Not yet. The ratings in use are the built-in list ({{ status.builtin }} names, from April 2026).{% endif %}</span>
+        </span>
+        {%- if status.due %}<span class="chip chip-broad">Update due</span>{% else %}<span class="chip">Next in {{ due_days - status.days }} days</span>{% endif %}
+    </div>
+    <div class="row">
+        <span>
+            <span class="row-label">1. Open the AllSides ratings list</span>
+            <span class="row-sub">Show all outlets, select the list from the first outlet to the last, and copy it. Extra text around the list is fine.</span>
+        </span>
+        <a class="btn btn-secondary" href="{{ page_url }}" target="_blank" rel="noopener">Open AllSides ratings ↗</a>
+    </div>
+    <form class="as-form" method="POST" action="{{ url_for('admin.allsides_settings_update') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="row as-paste-row">
+            <label class="row-label" for="as-paste">2. Paste it here</label>
+            <textarea id="as-paste" name="paste" rows="10" spellcheck="false" placeholder="ABC News (Online)&#10;Lean Left&#10;Associated Press&#10;Lean Left&#10;…">{{ text }}</textarea>
+        </div>
+        <div class="row as-actions">
+            <span class="row-sub">Preview shows every change first; nothing is saved until you apply it.</span>
+            <span class="as-buttons">
+                <button type="submit" class="btn btn-secondary" name="action" value="preview">Preview</button>
+                {%- if rows %}
+                <button type="submit" class="btn" name="action" value="apply">Apply these ratings</button>
+                {%- endif %}
+            </span>
+        </div>
+    </form>
+</div>
+
+{%- if parsed and rows %}
+<div class="panel">
+    <div class="row">
+        <span>
+            <span class="row-label">Preview</span>
+            <span class="row-sub">{{ parsed.entries | length }} outlets read from the paste.
+                {{ rows | selectattr('in_db') | list | length }} match outlets in the database;
+                {{ rows | rejectattr('in_db') | list | length }} aren't in it yet and are kept for when they appear.
+                {%- if parsed.opinion %} {{ parsed.opinion | length }} opinion or editorial ratings left out (we rate news).{% endif %}
+                {%- if parsed.mixed %} {{ parsed.mixed | length }} rated Mixed left out: {{ parsed.mixed | join(', ') }}.{% endif %}
+                {%- if parsed.conflicts %} Listed twice with different ratings (first one kept): {{ parsed.conflicts | join(', ') }}.{% endif %}
+                {%- if parsed.orphans %} {{ parsed.orphans }} rating{{ '' if parsed.orphans == 1 else 's' }} had no outlet name before {{ 'it' if parsed.orphans == 1 else 'them' }}.{% endif %}</span>
+        </span>
+    </div>
+    <div class="as-table-wrap">
+        <table class="as-table">
+            <thead><tr><th>Outlet here</th><th>AllSides name</th><th>Now</th><th>AllSides</th></tr></thead>
+            <tbody>
+            {%- for row in rows | sort(attribute='in_db', reverse=true) %}
+                <tr class="{{ 'as-change' if row.in_db and row.old != row.new else '' }}{{ ' as-absent' if not row.in_db else '' }}">
+                    <td>{{ row.ours if row.in_db else '—' }}</td>
+                    <td>{{ row.allsides }}</td>
+                    <td>{{ rating(row.old) }}</td>
+                    <td>{{ rating(row.new) }}{% if row.in_db and row.old != row.new %} <span class="as-flag">changes</span>{% endif %}</td>
+                </tr>
+            {%- endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{%- endif %}
+{% endblock %}
+
+{% block styles %}
+<style>
+    .as-paste-row { flex-direction: column; align-items: stretch; }
+    .as-paste-row textarea { width: 100%; box-sizing: border-box; min-height: 180px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
+    .as-actions { justify-content: space-between; }
+    .as-buttons { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+    .as-table-wrap { overflow-x: auto; border-top: 1px solid var(--border); }
+    .as-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .as-table th, .as-table td { text-align: left; padding: 6px 16px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    .as-table th { font-size: 12px; color: var(--text-muted); font-weight: 700; }
+    .as-change td { font-weight: 700; }
+    .as-absent td { color: var(--text-muted); }
+    .as-rating { display: inline-block; padding: 0 6px; border-radius: 3px; font-size: 12px; font-weight: 700; }
+    .as-r1 { background: var(--bias-1-bg); color: var(--bias-1-fg); }
+    .as-r2 { background: var(--bias-2-bg); color: var(--bias-2-fg); }
+    .as-r3 { background: var(--bias-3-bg); color: var(--bias-3-fg); }
+    .as-r4 { background: var(--bias-4-bg); color: var(--bias-4-fg); }
+    .as-r5 { background: var(--bias-5-bg); color: var(--bias-5-fg); }
+    .as-none { color: var(--text-muted); font-size: 12px; }
+    .as-flag { font-size: 12px; color: var(--accent-text); margin-left: 6px; }
+</style>
+{% endblock %}

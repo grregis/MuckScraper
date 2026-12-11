@@ -19,6 +19,14 @@ All notable changes to MuckScraper are documented here.
   check.
 
 ### Added
+- Settings › AllSides ratings: update outlet bias ratings from AllSides by
+  pasting its ratings list. AllSides doesn't let scripts read its site, so
+  the page links to the list; copy it in your browser, paste it, check the
+  preview (every rating that would change, outlets not in your database yet,
+  opinion and Mixed ratings left out) and apply. Matching outlets and their
+  articles take the new ratings at once, the built-in list stays underneath,
+  and the page shows when the ratings were last updated and says when an
+  update is due (after 30 days).
 - Admin Tools shows the version you're running, and once a day the scheduler
   checks GitHub for a newer release and says so there, with a link to its
   release notes. The check is one anonymous request to GitHub's public API;
