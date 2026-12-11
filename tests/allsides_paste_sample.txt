@@ -1,0 +1,56 @@
+News Source	Type	Bias Rating	Do you agree?
+ABC News (Online)	News Media	Lean Left	
+
+agree
+
+disagree
+Associated Press Fact Check	News Media	Lean Left	
+
+agree
+
+disagree
+Semafor	News Media	Lean Left	
+
+agree
+
+disagree
+The Daily Caller	News Media	Lean Right	
+
+agree
+
+disagree
+The Guardian	News Media	Left	
+
+agree
+
+disagree
+The Hill	News Media	Center	
+
+agree
+
+disagree
+The Washington Post	News Media	Lean Left	
+
+agree
+
+disagree
+USA TODAY	News Media	Lean Left	
+
+agree
+
+disagree
+Wall Street Journal (News)	News Media	Center	
+
+agree
+
+disagree
+Wall Street Journal (Opinion)	News Media	Lean Right	
+
+agree
+
+disagree
+Washington Times	News Media	Lean Right	
+
+agree
+
+disagree

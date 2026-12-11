@@ -191,6 +191,12 @@ _NOISE = re.compile(
     r"^(?:\d[\d,.%\s]*|agree|disagree|community\b.*|confidence\b.*|see\s+(?:all|more)\b.*|"
     r"news\s+source|media\s+bias(?:\s+rating)?s?|ratings?|bias|type|source|rated|"
     r"show\s+more|load\s+more|read\s+more|.*\bagree\b.*|.*\bvotes?\b.*)$", re.I)
+# The ratings table's Type column, when it ends up on the name's line.
+_TYPES = r"News Media|Author|Think Tank\s*/\s*Policy Group|Think Tank|Organization|Advocacy Group|Government|Political Party|Other"
+_TYPE_SUFFIX = re.compile(r"\s+(" + _TYPES + r")$", re.I)
+_NEWS_TYPE = re.compile(r"^news\s+media$", re.I)
+# The table's "Do you agree?" buttons, at the end of a copied row.
+_VOTES = re.compile(r"(?:[\s\u2713\u2714\u2717\u2718\u00d7]*\b(?:agree|disagree)\b)+\s*$", re.I)
 _OPINION = re.compile(r"\((?:[^)]*\b)?(?:opinion|editorial)s?\b[^)]*\)", re.I)
 
 
@@ -220,12 +226,24 @@ def parse_paste(text):
     Mixed, opinion/editorial sections (left out: we rate news), and how many
     rating lines had no name before them."""
     entries, seen = [], {}
-    mixed, opinion, conflicts = [], [], []
+    mixed, opinion, conflicts, other = [], [], [], []
     orphans = 0
     pending = None
 
     def add(name, rating):
+        # The ratings table copies as "Name<tab>Type<tab>...": keep the name,
+        # and leave out authors and think tanks (we rate news outlets).
+        fields = [f.strip() for f in re.split(r"\t+|\s{2,}", name) if f.strip()]
+        name = fields[0] if fields else ""
+        kind = fields[1] if len(fields) > 1 else None
         name = re.sub(r"\s+", " ", name).strip(" \t-|:")
+        suffix = _TYPE_SUFFIX.search(name)
+        if suffix:
+            kind = kind or suffix.group(1)
+            name = name[:suffix.start()].strip()
+        if kind and not _NEWS_TYPE.match(kind):
+            other.append(name)
+            return
         word = rating.lower()
         if _OPINION.search(name):
             opinion.append(name)
@@ -245,7 +263,7 @@ def parse_paste(text):
         entries.append((name, score))
 
     for raw in (text or "").splitlines():
-        line = raw.strip()
+        line = _VOTES.sub("", raw.strip()).strip()
         if not line:
             continue
         same = _SAME_LINE.match(line)
@@ -265,7 +283,7 @@ def parse_paste(text):
             continue
         pending = line
     return {"entries": entries, "mixed": mixed, "opinion": opinion,
-            "conflicts": conflicts, "orphans": orphans}
+            "conflicts": conflicts, "orphans": orphans, "not_news": other}
 
 
 def plan_update(entries, outlets):

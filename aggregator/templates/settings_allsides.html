@@ -59,6 +59,7 @@
                 {{ rows | selectattr('in_db') | list | length }} match outlets in the database;
                 {{ rows | rejectattr('in_db') | list | length }} aren't in it yet and are kept for when they appear.
                 {%- if parsed.opinion %} {{ parsed.opinion | length }} opinion or editorial ratings left out (we rate news).{% endif %}
+                {%- if parsed.not_news %} {{ parsed.not_news | length }} authors, think tanks and other non-news sources left out.{% endif %}
                 {%- if parsed.mixed %} {{ parsed.mixed | length }} rated Mixed left out: {{ parsed.mixed | join(', ') }}.{% endif %}
                 {%- if parsed.conflicts %} Listed twice with different ratings (first one kept): {{ parsed.conflicts | join(', ') }}.{% endif %}
                 {%- if parsed.orphans %} {{ parsed.orphans }} rating{{ '' if parsed.orphans == 1 else 's' }} had no outlet name before {{ 'it' if parsed.orphans == 1 else 'them' }}.{% endif %}</span>

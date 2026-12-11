@@ -46,6 +46,29 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(parsed["entries"], [("Reuters", 3), ("The Guardian", 2), ("CNN Digital", 2)])
         self.assertEqual(parsed["conflicts"], ["Reuters"])
 
+    def test_type_column_is_dropped_and_non_news_left_out(self):
+        # What a copy of the allsides.com ratings table gives (2026-12-11).
+        paste = ("News Source\tType\tBias Rating\tDo you agree?\n"
+                 "ABC News (Online)\tNews Media\tLean Left\tagree\tdisagree\n"
+                 "Some Columnist\tAuthor\tRight\n"
+                 "Fox\tNews Media\tRight\tagree\tdisagree\n"
+                 "BBC News News Media\nCenter\n"
+                 "Heritage Foundation Think Tank / Policy Group\nRight\n")
+        parsed = al.parse_paste(paste)
+        self.assertEqual(parsed["entries"], [("ABC News (Online)", 2), ("Fox", 5), ("BBC News", 3)])
+        self.assertEqual(parsed["not_news"], ["Some Columnist", "Heritage Foundation"])
+
+    def test_a_real_copy_of_the_ratings_page(self):
+        # Pasted by Regis from allsides.com on 2026-12-11 (excerpt).
+        path = os.path.join(os.path.dirname(__file__), "allsides_paste_sample.txt")
+        parsed = al.parse_paste(open(path, encoding="utf-8").read())
+        self.assertEqual(parsed["entries"], [
+            ("ABC News (Online)", 2), ("Associated Press Fact Check", 2), ("Semafor", 2), ("The Daily Caller", 4), ("The Guardian", 1), ("The Hill", 3),
+            ("The Washington Post", 2), ("USA TODAY", 2), ("Wall Street Journal (News)", 3),
+            ("Washington Times", 4)])
+        self.assertEqual(parsed["opinion"], ["Wall Street Journal (Opinion)"])
+        self.assertEqual(parsed["orphans"], 0)
+
     def test_empty_and_junk(self):
         self.assertEqual(al.parse_paste("")["entries"], [])
         self.assertEqual(al.parse_paste("hello\nworld\n123")["entries"], [])
