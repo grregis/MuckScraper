@@ -6,6 +6,8 @@ the ratings page in a browser, copies the list and pastes it into the box;
 Preview shows what would change, Apply stores the ratings
 (news_fetcher/allsides_lookup.py), resets the 30-day timer and copies the
 ratings onto the matching outlets and their articles."""
+import logging
+
 from flask import flash, redirect, render_template, request, url_for
 
 from aggregator import db
@@ -14,6 +16,8 @@ from aggregator.permissions import ROLE_ADMIN, role_required
 from news_fetcher import allsides_lookup as allsides
 
 from . import admin
+
+logger = logging.getLogger(__name__)
 
 MAX_PASTE = 400_000   # characters; the whole ratings page is well under this
 
@@ -54,8 +58,16 @@ def allsides_settings_update():
     value = allsides.save_update(rows)
     db.session.commit()
     from news_fetcher.fetch_and_store_articles import sync_allsides_ratings
-    sync_allsides_ratings()
-    flash(f"AllSides ratings updated: {value['pasted']} outlets read, {value['changed']} ratings changed. "
-          "Matching outlets and their articles now use them; the next check is due in "
-          f"{allsides.DUE_AFTER_DAYS} days.", "success")
+    try:
+        updated = sync_allsides_ratings()
+    except Exception:
+        db.session.rollback()
+        logger.exception("[AllSides] Applying the pasted ratings to outlets failed")
+        flash("The ratings were saved, but updating the outlets stopped partway. "
+              "The next full run finishes it; or apply the same paste again.", "error")
+        return redirect(url_for("admin.allsides_settings_page"))
+    allsides.note_outlets_updated(updated)
+    flash(f"AllSides ratings updated: {value['pasted']} outlets read, {updated} outlet"
+          f"{'' if updated == 1 else 's'} and their articles changed. "
+          f"The next check is due in {allsides.DUE_AFTER_DAYS} days.", "success")
     return redirect(url_for("admin.allsides_settings_page"))

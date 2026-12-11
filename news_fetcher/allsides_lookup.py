@@ -335,6 +335,20 @@ def save_update(rows, now=None):
     return value
 
 
+def note_outlets_updated(count):
+    """Record how many outlets the sync after a pasted update changed."""
+    from aggregator import db
+    from aggregator.models import AppSetting
+    row = AppSetting.query.filter_by(key=RATINGS_SETTING).first()
+    if not row:
+        return
+    value = _load_setting()
+    value["outlets_updated"] = count
+    row.value = json.dumps(value, sort_keys=True)
+    db.session.commit()
+    invalidate_cache()
+
+
 def update_status(now=None):
     """When the ratings were last updated from AllSides and whether it is due."""
     now = now or datetime.utcnow()
@@ -347,4 +361,5 @@ def update_status(now=None):
     days = (now - when).days if when else None
     return {"updated_at": when, "days": days, "due": when is None or days >= DUE_AFTER_DAYS,
             "pasted": value.get("pasted"), "changed": value.get("changed"),
+            "outlets_updated": value.get("outlets_updated"),
             "stored": len(value.get("ratings") or {}), "builtin": len(ALLSIDES_BIAS)}

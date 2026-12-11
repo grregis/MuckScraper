@@ -376,47 +376,62 @@ def merge_duplicate_outlets():
 
 def sync_allsides_ratings():
     """
-    Sync all outlets against the AllSides lookup table.
+    Sync all outlets against the AllSides ratings (the built-in list plus any
+    update pasted on Settings › AllSides ratings).
     - Upgrades Ollama-rated outlets to AllSides ratings where a match exists
     - Updates outlets whose AllSides score has changed since last sync
     - Propagates any score changes to all articles for that outlet
-    Run monthly via scheduler, or manually via admin menu.
+    Run monthly via scheduler, and after a pasted update.
+
+    Each outlet is updated and committed on its own, its articles in one
+    UPDATE (2026-12-11: setting them one by one took minutes for an outlet
+    with 11,000 articles, ran a pasted update past the web worker's time
+    limit, and deadlocked against the byline backfill writing the same rows).
+    A deadlock is retried. Returns the number of outlets updated.
     """
+    import time
+    from sqlalchemy.exc import OperationalError
     from news_fetcher.allsides_lookup import get_allsides_score
-    from aggregator.models import Outlet
+    from aggregator.models import Article, Outlet
 
     logger.info("=== AllSides sync starting ===")
 
-    outlets = Outlet.query.all()
-    updated = 0
+    plan = []
     skipped = 0
+    with db.session.no_autoflush:
+        for outlet_id, name, bias_score, allsides_score, source in db.session.query(
+                Outlet.id, Outlet.name, Outlet.bias_score, Outlet.allsides_bias_score, Outlet.bias_source):
+            as_score = get_allsides_score(name)
+            if as_score is None:
+                skipped += 1
+                continue
+            if allsides_score != as_score or source != "allsides":
+                plan.append((outlet_id, name, bias_score, as_score, source != "allsides"))
+    db.session.rollback()   # end the read transaction before writing
 
-    for outlet in outlets:
-        as_score = get_allsides_score(outlet.name)
+    updated = 0
+    for outlet_id, name, old_score, as_score, upgraded in plan:
+        for attempt in range(3):
+            try:
+                Outlet.query.filter_by(id=outlet_id).update({
+                    Outlet.bias_score: as_score, Outlet.allsides_bias_score: as_score,
+                    Outlet.bias_source: "allsides", Outlet.bias_retry_count: 0,
+                }, synchronize_session=False)
+                Article.query.filter_by(outlet_id=outlet_id).update(
+                    {Article.bias_score: as_score}, synchronize_session=False)
+                db.session.commit()
+                break
+            except OperationalError as exc:
+                db.session.rollback()
+                if attempt == 2 or "deadlock" not in str(exc).lower():
+                    raise
+                time.sleep(1 + attempt)
+        logger.info(
+            f"  [AllSides Sync] {name}: "
+            f"{old_score} -> {as_score} "
+            f"({'upgraded from AI' if upgraded else 'score updated'})"
+        )
+        updated += 1
 
-        if as_score is None:
-            skipped += 1
-            continue
-
-        score_changed = outlet.allsides_bias_score != as_score
-        not_yet_allsides = outlet.bias_source != "allsides"
-
-        if score_changed or not_yet_allsides:
-            old_score = outlet.bias_score
-            outlet.bias_score = as_score
-            outlet.allsides_bias_score = as_score
-            outlet.bias_source = "allsides"
-            outlet.bias_retry_count = 0
-
-            for article in outlet.articles:
-                article.bias_score = as_score
-
-            logger.info(
-                f"  [AllSides Sync] {outlet.name}: "
-                f"{old_score} -> {as_score} "
-                f"({'upgraded from AI' if not_yet_allsides else 'score updated'})"
-            )
-            updated += 1
-
-    db.session.commit()
     logger.info(f"=== AllSides sync complete. Updated {updated}, no match for {skipped} outlets. ===")
+    return updated

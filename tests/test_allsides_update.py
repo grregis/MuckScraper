@@ -167,6 +167,7 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual((cnbc.bias_score, cnbc.bias_source), (3.0, "allsides"))
         self.assertEqual(Article.query.one().bias_score, 3.0)
         self.assertFalse(al.update_status()["due"])
+        self.assertEqual(al.update_status()["outlets_updated"], 1)   # CNBC; CNN already matched
 
     def test_nothing_found_says_so(self):
         with self._admin():

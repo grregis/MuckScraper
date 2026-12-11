@@ -20,7 +20,7 @@
         <span>
             <span class="row-label">Last updated from AllSides</span>
             <span class="row-sub">
-            {%- if status.updated_at %}{{ status.updated_at | local_datetime }} ({{ status.days }} day{{ '' if status.days == 1 else 's' }} ago): {{ status.pasted }} outlets read, {{ status.changed }} ratings changed. {{ status.stored }} pasted ratings in use, on top of the {{ status.builtin }} names in the built-in list.
+            {%- if status.updated_at %}{{ status.updated_at | local_datetime }} ({{ status.days }} day{{ '' if status.days == 1 else 's' }} ago): {{ status.pasted }} outlets read{% if status.outlets_updated is not none %}, {{ status.outlets_updated }} outlet{{ '' if status.outlets_updated == 1 else 's' }} updated{% endif %}. {{ status.stored }} pasted ratings in use, on top of the {{ status.builtin }} names in the built-in list.
             {%- else %}Not yet. The ratings in use are the built-in list ({{ status.builtin }} names, from April 2026).{% endif %}</span>
         </span>
         {%- if status.due %}<span class="chip chip-broad">Update due</span>{% else %}<span class="chip">Next in {{ due_days - status.days }} days</span>{% endif %}
@@ -82,6 +82,19 @@
     </div>
 </div>
 {%- endif %}
+<script>
+  // One apply at a time: a second click used to start a second update.
+  document.querySelector('.as-form').addEventListener('submit', function (event) {
+    var buttons = this.querySelectorAll('button');
+    var note = this.querySelector('.as-actions .row-sub');
+    setTimeout(function () {   // after the clicked button's value is sent
+      buttons.forEach(function (b) { b.disabled = true; });
+      if (event.submitter && event.submitter.value === 'apply' && note) {
+        note.textContent = 'Applying… this can take a minute. Please wait.';
+      }
+    }, 0);
+  });
+</script>
 {% endblock %}
 
 {% block styles %}
