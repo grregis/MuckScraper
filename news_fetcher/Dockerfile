@@ -1,6 +1,6 @@
 # muckscraperHeadlinesGoogleNEW/news_fetcher/Dockerfile
 # Dockerfile news_fetcher
-FROM python:3.10-slim
+FROM python:3.13-slim
 
 WORKDIR /app
 

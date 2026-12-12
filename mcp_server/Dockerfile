@@ -1,6 +1,6 @@
 # Read-only MCP server (docs/MCP.md). Same Python and app dependencies as the
 # app image, minus the Playwright browsers and system libraries it never uses.
-FROM python:3.10-slim
+FROM python:3.13-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends git \
     && apt-get clean && rm -rf /var/lib/apt/lists/*

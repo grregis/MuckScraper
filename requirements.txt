@@ -1,8 +1,8 @@
 # muckscraperHeadlinesGoogleNEW/requirements.txt
 flask==2.3.2
-psycopg2-binary==2.9.6
+psycopg2-binary==2.9.11  # 2.9.10+ for Python 3.13
 flask_sqlalchemy==2.5.1
-sqlalchemy==1.4.35
+sqlalchemy==1.4.54  # last 1.4; no 3.13 wheel, installs as pure Python (2.x needs Flask-SQLAlchemy 3)
 newsapi-python
 beautifulsoup4
 requests==2.34.2

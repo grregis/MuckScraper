@@ -7,6 +7,12 @@ All notable changes to MuckScraper are documented here.
 ## [Unreleased]
 
 ### Upgrading
+- **Images now run Python 3.13** (was 3.10, which stopped getting security
+  fixes in October 2026). Rebuild with `./install.sh` or
+  `docker compose build --pull && docker compose up -d`. `psycopg2-binary`
+  goes to 2.9.11 and SQLAlchemy to 1.4.54 (the last 1.4 release; it has no
+  3.13 wheel, so it installs as pure Python). Newer Pillow, soupsieve and
+  dnspython releases with security fixes need 3.11 or later and now install.
 - **Run `./install.sh` between fetches.** Two migrations, both additive
   (nothing you configured changes): `d5a9c3e1b7f2` indexes `articles.author`
   for the Journalists list, and `e8c4a2f6d1b9` adds three nullable columns and
