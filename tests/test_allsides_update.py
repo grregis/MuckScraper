@@ -148,8 +148,9 @@ class UpdateTests(unittest.TestCase):
             self.assertEqual(client.get("/admin/settings/allsides").status_code, 403)
             self.assertEqual(client.post("/admin/settings/allsides", data={"paste": TABLE}).status_code, 403)
 
-    def test_preview_changes_nothing_and_apply_updates_outlets_and_articles(self):
+    def test_preview_changes_nothing_and_apply_queues_the_update(self):
         from aggregator.models import AppSetting, Article, Outlet
+        from news_fetcher import allsides_apply
         self._outlets()
         with self._admin(), mock.patch.dict(os.environ, {"SECRET_KEY": "allsides-test", "DATABASE_URL": "sqlite://"}):
             client = self.app.test_client()
@@ -163,11 +164,44 @@ class UpdateTests(unittest.TestCase):
             self.assertIsNone(AppSetting.query.get(al.RATINGS_SETTING))
             client.post("/admin/settings/allsides", data={"paste": "CNBC\tCenter\nCNN Digital\tLean Left\n",
                                                           "action": "apply"})
+            # Saved and queued; the outlets wait for the scheduler.
+            self.assertEqual(allsides_apply.status()["state"], "pending")
+            self.assertEqual(Outlet.query.filter_by(name="CNBC").one().bias_score, 4.0)
+            self.assertIn(b"Queued", client.get("/admin/settings/allsides").data)
+            # The scheduler's check runs it.
+            self.assertEqual(allsides_apply.run_pending(), 1)          # CNBC; CNN already matched
+            self.assertIsNone(allsides_apply.run_pending())            # nothing left queued
+            self.assertIn(b"1 outlet and their articles updated", client.get("/admin/settings/allsides").data)
         cnbc = Outlet.query.filter_by(name="CNBC").one()
         self.assertEqual((cnbc.bias_score, cnbc.bias_source), (3.0, "allsides"))
         self.assertEqual(Article.query.one().bias_score, 3.0)
         self.assertFalse(al.update_status()["due"])
-        self.assertEqual(al.update_status()["outlets_updated"], 1)   # CNBC; CNN already matched
+        self.assertEqual(al.update_status()["outlets_updated"], 1)
+
+    def test_apply_queue_errors_restarts_and_reruns(self):
+        from news_fetcher import allsides_apply
+        allsides_apply.request_apply()
+
+        def broken():
+            raise RuntimeError("database went away")
+        self.assertIsNone(allsides_apply.run_pending(sync=broken))
+        self.assertEqual(allsides_apply.status()["state"], "error")
+        # A scheduler restart mid-run queues it again.
+        allsides_apply._save({"state": "running", "requested_at": "2026-12-11T10:00:00"})
+        allsides_apply.mark_interrupted_at_startup()
+        self.assertEqual(allsides_apply.status()["state"], "pending")
+        # A new paste while one runs: it runs again afterwards.
+        calls = []
+
+        def sync_with_new_paste():
+            calls.append(1)
+            if len(calls) == 1:
+                allsides_apply.request_apply()
+            return 2
+        self.assertEqual(allsides_apply.run_pending(sync=sync_with_new_paste), 2)
+        self.assertEqual(allsides_apply.status()["state"], "pending")
+        self.assertEqual(allsides_apply.run_pending(sync=sync_with_new_paste), 2)
+        self.assertEqual(allsides_apply.status()["state"], "done")
 
     def test_nothing_found_says_so(self):
         with self._admin():

@@ -980,26 +980,20 @@ def run_all_fetches(run_full_pipeline=True):
                 run_metrics["status"] = "partial_error"
                 run_metrics["steps"]["retry_unrated_outlets"] = {"status": "error", "reason": str(e)}
 
-            # Run AllSides sync once a month
-            last_sync = get_last_allsides_sync()
-            if last_sync is None or (datetime.utcnow() - last_sync).days >= 30:
-                logging.info("--- Syncing AllSides bias ratings ---")
-                try:
-                    sync_allsides_ratings()
-                    set_last_allsides_sync()
-                    run_metrics["steps"]["allsides_sync"] = {"status": "ok"}
-                except Exception as e:
-                    db.session.rollback()
-                    logging.error(f"Error syncing AllSides ratings: {e}")
-                    run_metrics["status"] = "partial_error"
-                    run_metrics["steps"]["allsides_sync"] = {"status": "error", "reason": str(e)}
-            else:
-                days_since = (datetime.utcnow() - last_sync).days
-                logging.info(f"--- AllSides sync skipped ({days_since}/30 days) ---")
-                run_metrics["steps"]["allsides_sync"] = {
-                    "status": "skipped",
-                    "days_since_last_sync": days_since,
-                }
+            # Bring outlets in line with the AllSides ratings every full run
+            # (2026-12-11; was once a month). It only writes outlets whose
+            # rating differs, so it costs well under a second when nothing
+            # changed, and it finishes an apply that a restart interrupted.
+            logging.info("--- Syncing AllSides bias ratings ---")
+            try:
+                synced = sync_allsides_ratings()
+                set_last_allsides_sync()
+                run_metrics["steps"]["allsides_sync"] = {"status": "ok", "outlets_updated": synced}
+            except Exception as e:
+                db.session.rollback()
+                logging.error(f"Error syncing AllSides ratings: {e}")
+                run_metrics["status"] = "partial_error"
+                run_metrics["steps"]["allsides_sync"] = {"status": "error", "reason": str(e)}
 
             logging.info("--- Running headline ranking ---")
             _check_ollama_status_for_report(ollama_state, "before_headline_ranking")
@@ -1271,6 +1265,8 @@ if __name__ == "__main__":
         backfill.mark_interrupted_at_startup()
         from news_fetcher import byline_backfill
         byline_backfill.mark_interrupted_at_startup()
+        from news_fetcher import allsides_apply
+        allsides_apply.mark_interrupted_at_startup()
         # A resumed backfill that runs out of work lets the box shut down.
         backfill.SUSPEND_HOOK = _notify_n8n
         # Only fetch on startup if enough time has passed. The run itself is a
@@ -1353,6 +1349,24 @@ if __name__ == "__main__":
         trigger=IntervalTrigger(seconds=30),
         id="byline_backfill_poll",
         name="Byline backfill check",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+
+    # AllSides ratings pasted on Settings › AllSides ratings: the page queues
+    # the update and this applies it to outlets and their articles.
+    def poll_allsides_apply():
+        from news_fetcher import allsides_apply
+        allsides_apply.poll(app)
+
+    logging.getLogger("apscheduler.executors.default").addFilter(
+        lambda record: "AllSides apply check" not in record.getMessage())
+    scheduler.add_job(
+        poll_allsides_apply,
+        trigger=IntervalTrigger(seconds=15),
+        id="allsides_apply_poll",
+        name="AllSides apply check",
         replace_existing=True,
         max_instances=1,
         coalesce=True,

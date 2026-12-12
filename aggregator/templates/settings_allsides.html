@@ -25,6 +25,20 @@
         </span>
         {%- if status.due %}<span class="chip chip-broad">Update due</span>{% else %}<span class="chip">Next in {{ due_days - status.days }} days</span>{% endif %}
     </div>
+    {%- if apply.state %}
+    <div class="row" id="as-apply">
+        <span>
+            <span class="row-label">Updating outlets</span>
+            <span class="row-sub">
+            {%- if apply.state == 'pending' %}Queued: the scheduler starts it within about 15 seconds. This page refreshes itself.
+            {%- elif apply.state == 'running' %}Updating the outlets and their articles. This page refreshes itself.
+            {%- elif apply.state == 'done' %}Done{% if apply.finished_at %} {{ apply.finished_at | local_datetime }}{% endif %}: {{ apply.outlets_updated }} outlet{{ '' if apply.outlets_updated == 1 else 's' }} and their articles updated.
+            {%- elif apply.state == 'error' %}Stopped with an error: {{ apply.error }}. The ratings are saved; the next full run finishes the update, or apply the same paste again.
+            {%- endif %}</span>
+        </span>
+        {%- if apply.state in ('pending', 'running') %}<span class="chip">Working…</span>{% elif apply.state == 'done' %}<span class="chip chip-safe">Done</span>{% elif apply.state == 'error' %}<span class="chip chip-danger">Error</span>{% endif %}
+    </div>
+    {%- endif %}
     <div class="row">
         <span>
             <span class="row-label">1. Open the AllSides ratings list</span>
@@ -82,6 +96,12 @@
     </div>
 </div>
 {%- endif %}
+{%- if apply.state in ('pending', 'running') and not rows %}
+<script>
+  // Refresh while the scheduler applies the ratings (not while previewing a paste).
+  setTimeout(function () { location.reload(); }, 10000);
+</script>
+{%- endif %}
 <script>
   // One apply at a time: a second click used to start a second update.
   document.querySelector('.as-form').addEventListener('submit', function (event) {
@@ -90,7 +110,7 @@
     setTimeout(function () {   // after the clicked button's value is sent
       buttons.forEach(function (b) { b.disabled = true; });
       if (event.submitter && event.submitter.value === 'apply' && note) {
-        note.textContent = 'Applying… this can take a minute. Please wait.';
+        note.textContent = 'Saving…';
       }
     }, 0);
   });
