@@ -2,6 +2,10 @@
 # AllSides Media Bias Ratings mapped to MuckScraper's 1-5 scale.
 # 1=Left, 2=Lean Left, 3=Center, 4=Lean Right, 5=Right
 # Source: allsides.com/media-bias/media-bias-ratings
+# AllSides Media Bias Ratings(TM) by AllSides.com are licensed under a Creative
+# Commons Attribution-NonCommercial 4.0 International License
+# (https://creativecommons.org/licenses/by-nc/4.0/). The ratings below are
+# theirs, mapped to this 1-5 scale; credit AllSides wherever you show them.
 # Last updated: 2026-12-11, from the AllSides ratings list (BUILTIN_RATINGS_DATE).
 # Keep it current: after a paste on Settings › AllSides ratings, copy the
 # changes into this list so new installs start from them (Regis, 2026-12-13).
