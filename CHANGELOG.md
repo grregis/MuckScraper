@@ -6,6 +6,8 @@ All notable changes to MuckScraper are documented here.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-13
+
 ### Upgrading
 - **Images now run Python 3.13** (was 3.10, which stopped getting security
   fixes in October 2026). Rebuild with `./install.sh` or

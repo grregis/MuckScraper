@@ -57,8 +57,9 @@ Every card counts the left, center and right outlets covering the story; when on
 ![Bias Tags](screenshots/bias_tags2.png)
 
 ### Search
-Stories and articles in dense, sortable tables, filtered by time window, with Left / Center / Right counts per story.
+Stories and articles in dense, sortable tables, filtered by time window, with Left / Center / Right counts per story, plus Outlets and Journalists lists, A to Z.
 ![Search](screenshots/search.png)
+![Journalists list on Search](screenshots/search_journalists.png)
 
 ### Article Reader
 One article with its outlet, byline and leaning, how it was read, then its summary and analysis. Mark as read works here and on story cards.
@@ -72,7 +73,7 @@ One article with its outlet, byline and leaning, how it was read, then its summa
 
 ## Tech Stack
 
-- **Backend:** Python, Flask, SQLAlchemy
+- **Backend:** Python 3.13, Flask, SQLAlchemy
 - **Database:** PostgreSQL with pgvector
 - **Search:** Postgres full-text search (`tsvector` + `pg_trgm`)
 - **News Data:** NewsAPI and GNews, with RSS support
@@ -149,7 +150,8 @@ muckscraper/
 │   ├── summarizer.py               # Story and article summaries
 │   ├── topic_classifier.py         # Topic classification helpers
 │   ├── headline_generator.py       # AI headline generation for grouped stories
-│   ├── allsides_lookup.py          # AllSides bias data lookup
+│   ├── allsides_lookup.py          # AllSides ratings: built-in list, pasted updates (Settings › AllSides ratings)
+│   ├── allsides_apply.py           # Applies a pasted AllSides update to outlets in the background
 │   ├── outlet_bias_llm.py          # LLM-based outlet bias scoring
 │   ├── backfill_images.py          # Utility: backfill missing story images
 │   ├── cleanup_duplicates.py       # Utility: deduplicate articles and stories
@@ -190,8 +192,8 @@ Recommended deployment:
 
 What the live deployment runs on, as a guide:
 
-- **The Docker stack:** 2 CPU cores and 8 GB of RAM is plenty (the containers use about 1.5 GB between them). Allow about 10 GB of disk for the images, plus the database: about 1.7 GB for 135,000 articles, search columns included.
-- **The LLM:** a GPU makes the difference. A full run makes about 1,200 LLM calls, one after another, so every second per call adds up. The live site uses a 10 GB GPU with `gemma4:12b-it-qat` (`OLLAMA_THINK=false`) and `nomic-embed-text`, both held on the GPU together; a full run of 250-300 new articles takes 25-35 minutes. On a smaller card, `gemma4:e4b-it-qat` (about 3 GB of VRAM) works. Ollama can run on a different machine from the stack (set `OLLAMA_HOST`).
+- **The Docker stack:** 2 CPU cores and 8 GB of RAM is plenty (the containers use about 1.5 GB between them). Allow about 10 GB of disk for the images, plus the database: about 3 GB for 180,000 articles, search columns included.
+- **The LLM:** a GPU makes the difference. A full run makes about 1,200 LLM calls, one after another, so every second per call adds up. The live site uses a 10 GB GPU with `gemma4:12b-it-qat` (`OLLAMA_THINK=false`) and `nomic-embed-text`, both held on the GPU together; a full run of 200-400 new articles takes 15-25 minutes (plus 25-50 with analyse every story switched on). On a smaller card, `gemma4:e4b-it-qat` (about 3 GB of VRAM) works. Ollama can run on a different machine from the stack (set `OLLAMA_HOST`).
 - **Ollama's context size:** set `OLLAMA_CONTEXT_LENGTH` to at least `16384` on the Ollama server (in its service environment, not in this `.env`). Older Ollama versions default to 4,096 tokens, which cuts off long story-summary prompts. MuckScraper never asks for a context size per call, so the server's setting is what every call gets.
 - **No GPU?** Send the summaries, or everything, to a cloud provider instead; see LLM behavior below.
 
@@ -308,7 +310,7 @@ An optional, read-only [MCP](https://modelcontextprotocol.io) server lets an AI 
 - Publish-time duplicate-story filtering for same-event headline candidates
 - At most two stories from one running story per edition, so one big scandal can't fill the page
 - Breaking News bar on Headlines (opt-in): events three or more outlets report within 90 minutes, before the next edition
-- Catch-up (opt-in): busy feeds list only their last hour or two of stories, so the same poller collects every headline between runs and each run fetches the ones that scrolled off before it read the feed
+- Catch-up (opt-in): busy feeds list only their last hour or two of stories, so the same poller collects every headline between runs and each run fetches the ones that scrolled off before it read the feed (sports and celebrity sections left out). On the live site it adds about 200 articles on a weekday
 
 ### News fetching
 - Scheduled multi-topic fetches
@@ -318,7 +320,7 @@ An optional, read-only [MCP](https://modelcontextprotocol.io) server lets an AI 
 - Outlets without a working feed can come in through Google News search feeds; links are resolved to the publisher's own URL before anything is stored
 - Duplicate article detection by URL and normalized title/outlet checks
 - Copied articles (wire copies, one outlet running another's piece) marked and not counted as extra sources
-- Bylines kept for articles and Op/Ed columns, cleaned of wire credits and job titles, and shown on article and story pages
+- Bylines kept for articles and Op/Ed columns, cleaned of wire credits and job titles, and shown on article and story pages; a one-off backfill fills them in for articles stored before bylines were recorded
 - Junk filtered before storage: betting picks, fantasy advice, roundups, editorial cartoons, plus your own source and title blocks
 - Full-text search across articles and stories in Postgres, always current (no index to rebuild), with prefix and typo matching for as-you-type search
 
@@ -343,7 +345,7 @@ An optional, read-only [MCP](https://modelcontextprotocol.io) server lets an AI 
 ### Reading and search
 - Headlines, Grouped Stories (two or more articles) and All Stories views, with topic filters
 - Time windows (24 hours, 7 days, 30 days, all time) on the story lists and search
-- Search page with sortable Stories and Articles tables and custom date ranges; the Articles table has a Byline column
+- Search page with sortable Stories and Articles tables and custom date ranges, 25, 50 or 100 results a page; the Articles table has a Byline column
 - Outlets and Journalists lists on the Search page: every outlet and every byline name, A to Z with letter links and a filter that narrows as you type; each opens that outlet's or journalist's articles, whoever they were writing for. Articles with no byline are listed as "<Outlet> coverage"
 - Back to Feed returns to the card or search row you left
 - Relative timestamps ("3 hours ago") with the exact local time on hover
@@ -354,6 +356,7 @@ An optional, read-only [MCP](https://modelcontextprotocol.io) server lets an AI 
 
 ### Bias and metadata
 - Outlet bias labels with AllSides or model-based sourcing
+- AllSides ratings kept current from Settings › AllSides ratings: copy the AllSides ratings list in your browser, paste it, check the preview, apply. The page says when an update is due (monthly)
 - Topic classification; a story's topics are the ones most of its articles share
 - Image capture from upstream feeds
 - Archived edition-story image support for stable published output
