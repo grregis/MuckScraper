@@ -37,6 +37,15 @@ SETTINGS_SECTIONS = [
 ]
 
 
+def _allsides_due():
+    """The AllSides ratings are more than 30 days old (allsides_lookup)."""
+    try:
+        from news_fetcher.allsides_lookup import update_status
+        return update_status()["due"]
+    except Exception:
+        return False
+
+
 @admin.app_template_global()
 def settings_sections(active=None):
     """The section list for the Settings nav, with `active` marked current."""
@@ -50,6 +59,7 @@ def settings_sections(active=None):
                 "href": url_for(endpoint),
                 "count": model.query.count() if model is not None else None,
                 "is_new": is_new,
+                "is_due": key == "allsides" and _allsides_due(),
                 "current": key == active,
             })
         groups.append({"name": name, "items": links})

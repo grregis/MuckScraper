@@ -31,7 +31,8 @@
             {%- for item in group['items'] %}
             <a class="settings-link" href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}>
                 <span>{{ item.label }}</span>
-                {%- if item.is_new %}<span class="chip chip-new">NEW</span>
+                {%- if item.is_due %}<span class="chip chip-broad">DUE</span>
+                {%- elif item.is_new %}<span class="chip chip-new">NEW</span>
                 {%- elif item.count is not none %}<span class="count">{{ item.count }}</span>{% endif %}
             </a>
             {%- endfor %}

@@ -18,12 +18,13 @@
 <div class="panel">
     <div class="row">
         <span>
-            <span class="row-label">Last updated from AllSides</span>
+            <span class="row-label">Ratings as of {{ allsides_as_of_text() }}</span>
             <span class="row-sub">
-            {%- if status.updated_at %}{{ status.updated_at | local_datetime }} ({{ status.days }} day{{ '' if status.days == 1 else 's' }} ago): {{ status.pasted }} outlets read{% if status.outlets_updated is not none %}, {{ status.outlets_updated }} outlet{{ '' if status.outlets_updated == 1 else 's' }} updated{% endif %}. {{ status.stored }} pasted ratings in use, on top of the {{ status.builtin }} names in the built-in list.
-            {%- else %}Not yet. The ratings in use are the built-in list ({{ status.builtin }} names, from April 2026).{% endif %}</span>
+            {%- if status.updated_at %}Last pasted {{ status.updated_at | local_datetime }} ({{ status.days }} day{{ '' if status.days == 1 else 's' }} ago): {{ status.pasted }} outlets read{% if status.outlets_updated is not none %}, {{ status.outlets_updated }} outlet{{ '' if status.outlets_updated == 1 else 's' }} updated{% endif %}. {{ status.stored }} pasted ratings in use, on top of the {{ status.builtin }} names in the built-in list.
+            {%- else %}Not pasted here yet. The ratings in use are the built-in list that comes with MuckScraper ({{ status.builtin }} names, checked against AllSides on {{ status.builtin_as_of.strftime('%b %-d, %Y') }}).{% endif %}
+            Readers see this date next to the AllSides credit.</span>
         </span>
-        {%- if status.due %}<span class="chip chip-broad">Update due</span>{% else %}<span class="chip">Next in {{ due_days - status.days }} days</span>{% endif %}
+        {%- if status.due %}<span class="chip chip-broad">Update due</span>{% else %}<span class="chip">Next in {{ status.next_in }} day{{ '' if status.next_in == 1 else 's' }}</span>{% endif %}
     </div>
     {%- if apply.state %}
     <div class="row" id="as-apply">

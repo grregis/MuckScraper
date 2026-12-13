@@ -631,16 +631,12 @@
                 {{ bulk_task_status_box("force_resummarize") }}
             </div>
             <div class="tool-card">
-                <div class="tool-card-title">Sync AllSides Ratings</div>
-                <p>Refreshes outlet bias from the built-in AllSides mapping and propagates updated outlet scores to related articles.</p>
+                <div class="tool-card-title">AllSides ratings</div>
+                <p>Ratings as of {{ allsides_as_of_text() }}{% if allsides_status.due %}, more than {{ allsides_status.age_days }} days ago. Paste the current list from AllSides to bring them up to date{% else %}. Next check due in {{ allsides_status.next_in }} day{{ '' if allsides_status.next_in == 1 else 's' }}{% endif %}. Every full run applies them to the outlets.</p>
                 <div class="meta-row">
-                    <span class="badge">Maintenance</span>
+                    {%- if allsides_status.due %}<span class="badge badge-broad">Update due</span>{% else %}<span class="badge">Up to date</span>{% endif %}
                 </div>
-                <form method="POST" action="{{ url_for('admin.sync_allsides') }}">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <input type="hidden" name="next" value="{{ url_for('admin.tools_page') }}">
-                    <button type="submit" class="btn">Sync AllSides Ratings</button>
-                </form>
+                <a class="btn" href="{{ url_for('admin.allsides_settings_page') }}">AllSides ratings</a>
             </div>
         </div>
     </div>

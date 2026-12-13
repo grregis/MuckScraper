@@ -28,8 +28,10 @@ def tools_page():
 
     from aggregator import version
 
+    from news_fetcher import allsides_lookup
     return render_template(
         "admin_tools.html",
+        allsides_status=allsides_lookup.update_status(),
         version_status=version.status(),
         auto_article_deep_analysis_enabled=auto_deep,
         containers=_list_containers(),

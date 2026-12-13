@@ -37,6 +37,19 @@ All notable changes to MuckScraper are documented here.
   when the ratings were last updated and says when an update is due (after
   30 days). Every full run now also brings outlets in line with the ratings
   (it was once a month); when nothing changed it takes well under a second.
+- The built-in AllSides list is brought up to date with allsides.com as of
+  2026-12-11: 109 names, 35 of them new, and several big outlets re-rated
+  (among them The New York Times and The Washington Post, Left to Lean Left;
+  The Wall Street Journal and BBC News to Center; The Daily Caller and
+  Newsmax, Right to Lean Right). Your outlets take the new ratings on the
+  first full run after upgrading. A rating you pasted on Settings › AllSides
+  ratings still wins.
+- The ratings carry an "as of" date: the newer of the built-in list's date and
+  your last paste. It shows on the AS badge's tooltip and on the AllSides
+  ratings page, so a reader can spot a stale list. Admin Tools has an AllSides
+  card with the date and an "Update due" tag once the ratings are 30 days
+  old, and the Settings menu marks the page DUE. The old Sync AllSides Ratings
+  card is gone: every full run does that now.
 - Admin Tools shows the version you're running, and once a day the scheduler
   checks GitHub for a newer release and says so there, with a link to its
   release notes. The check is one anonymous request to GitHub's public API;

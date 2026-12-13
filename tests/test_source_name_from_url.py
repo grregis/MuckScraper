@@ -26,11 +26,14 @@ class SourceNameFromUrlTests(unittest.TestCase):
                                                  "The Daily Wire", 5.0),
         }
         self.assertEqual(source_name_from_url("https://www.politico.com/news/2026/10/18/x"), "Politico")
-        self.assertEqual(get_allsides_score("Politico"), 2.0)
-        for url, (feed_title, name, score) in cases.items():
+        from news_fetcher.allsides_lookup import ALLSIDES_BIAS
+        # What matters is that the name finds its AllSides rating; the rating
+        # itself follows the list, which is updated from allsides.com.
+        self.assertEqual(get_allsides_score("Politico"), float(ALLSIDES_BIAS["Politico"]))
+        for url, (feed_title, name, _score) in cases.items():
             self.assertEqual(source_name_from_url(url), name)
             self.assertEqual(normalize_source_name(feed_title), name)
-            self.assertEqual(get_allsides_score(name), score)
+            self.assertEqual(get_allsides_score(name), float(ALLSIDES_BIAS[name]))
 
     def test_unknown_domain(self):
         self.assertIsNone(source_name_from_url("https://example.com/a"))

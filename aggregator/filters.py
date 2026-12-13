@@ -33,9 +33,22 @@ def summary_paragraph(summary):
     return " ".join(parts)
 
 
+def allsides_as_of_text():
+    """"Dec 11, 2026": when the AllSides ratings in use were last checked
+    (news_fetcher/allsides_lookup.ratings_as_of). Shown next to the AllSides
+    credit so a reader can tell us when it's stale."""
+    from news_fetcher.allsides_lookup import ratings_as_of
+    try:
+        day = ratings_as_of()
+    except Exception:
+        return ""
+    return f"{day:%b} {day.day}, {day.year}"
+
+
 def register_filters(app):
     # Untrusted text (scraped HTML, LLM output) must go through one of these,
     # never `| safe`. See aggregator/html_safety.py.
+    app.add_template_global(allsides_as_of_text, "allsides_as_of_text")
     app.add_template_filter(clean_html, "clean_html")
     app.add_template_filter(plain_text_br, "plain_text_br")
 

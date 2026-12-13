@@ -92,13 +92,22 @@ class UpdateTests(unittest.TestCase):
 
     def setUp(self):
         from aggregator import db
+        from datetime import date
         self.ctx = self.app.app_context()
         self.ctx.push()
         db.create_all()
         al.invalidate_cache()
         self.db = db
+        # A small fixed list and date, so updating the real list from
+        # allsides.com never breaks these tests.
+        self._patches = [mock.patch.object(al, "ALLSIDES_BIAS", {"CNN": 2, "Reuters": 3, "Fox News": 5}),
+                         mock.patch.object(al, "BUILTIN_RATINGS_DATE", date(2026, 4, 1))]
+        for p in self._patches:
+            p.start()
 
     def tearDown(self):
+        for p in self._patches:
+            p.stop()
         self.db.session.remove()
         self.db.drop_all()
         al.invalidate_cache()
@@ -202,6 +211,36 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(allsides_apply.status()["state"], "pending")
         self.assertEqual(allsides_apply.run_pending(sync=sync_with_new_paste), 2)
         self.assertEqual(allsides_apply.status()["state"], "done")
+
+    def test_as_of_is_the_newer_of_the_built_in_list_and_the_paste(self):
+        from datetime import date
+        from aggregator.filters import allsides_as_of_text
+        self.assertEqual(al.ratings_as_of(), date(2026, 4, 1))
+        self.assertEqual(allsides_as_of_text(), "Apr 1, 2026")
+        status = al.update_status(now=datetime(2026, 4, 20))
+        self.assertFalse(status["due"]); self.assertEqual(status["next_in"], 11)
+        self.assertTrue(al.update_status(now=datetime(2026, 5, 1))["due"])
+        al.save_update([{"allsides": "Reuters", "ours": "Reuters", "old": 3, "new": 3, "in_db": True}],
+                       now=datetime(2026, 12, 11, 7, 30))
+        self.db.session.commit()
+        self.assertEqual(al.ratings_as_of(), date(2026, 12, 11))
+        self.assertEqual(allsides_as_of_text(), "Dec 11, 2026")
+        with mock.patch.object(al, "BUILTIN_RATINGS_DATE", date(2027, 1, 5)):
+            al.invalidate_cache()
+            self.assertEqual(al.ratings_as_of(), date(2027, 1, 5))   # a newer built-in list wins
+
+    def test_admin_tools_and_menu_say_when_an_update_is_due(self):
+        with self._admin(), mock.patch.object(al, "BUILTIN_RATINGS_DATE", datetime.utcnow().date() - timedelta(days=45)):
+            al.invalidate_cache()
+            tools = self.app.test_client().get("/admin/tools").data
+            self.assertIn(b"AllSides ratings", tools)
+            self.assertIn(b"Update due", tools)
+            self.assertIn(b">DUE<", self.app.test_client().get("/admin/settings/breaking").data)
+        with self._admin(), mock.patch.object(al, "BUILTIN_RATINGS_DATE", datetime.utcnow().date()):
+            al.invalidate_cache()
+            tools = self.app.test_client().get("/admin/tools").data
+            self.assertIn(b"Up to date", tools)
+            self.assertNotIn(b">DUE<", self.app.test_client().get("/admin/settings/breaking").data)
 
     def test_nothing_found_says_so(self):
         with self._admin():

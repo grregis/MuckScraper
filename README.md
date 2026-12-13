@@ -338,7 +338,7 @@ An optional, read-only [MCP](https://modelcontextprotocol.io) server lets an AI 
 - AI story headlines for grouped stories
 - Story summaries and deeper reports
 - Backfill that fills in summaries and reports for older stories in the background, optionally continuing after each run
-- Per-article summaries and deep analysis for edition articles; optionally (`ANALYZE_ALL_STORIES=true`, or the switch on Settings › LLM providers) for every story on every run, at about 30-40 extra minutes a run
+- Per-article summaries and deep analysis for edition articles; optionally (`ANALYZE_ALL_STORIES=true`, or the switch on Settings › LLM providers) for every story on every run, at about 25-50 extra minutes a run
 - Op/Ed kept apart from the news: its own page, opinion RSS feeds, columns linked to the stories they argue about, and a short opinion roundup per story
 - Stable-story skipping so unchanged stories do not keep reprocessing
 
@@ -356,7 +356,7 @@ An optional, read-only [MCP](https://modelcontextprotocol.io) server lets an AI 
 
 ### Bias and metadata
 - Outlet bias labels with AllSides or model-based sourcing
-- AllSides ratings kept current from Settings › AllSides ratings: copy the AllSides ratings list in your browser, paste it, check the preview, apply. The page says when an update is due (monthly)
+- AllSides ratings kept current from Settings › AllSides ratings: copy the AllSides ratings list in your browser, paste it, check the preview, apply. The ratings show an "as of" date (on the AS badge and the settings page), and Admin Tools and the Settings menu say when an update is due (monthly). The built-in list is checked against allsides.com with each release
 - Topic classification; a story's topics are the ones most of its articles share
 - Image capture from upstream feeds
 - Archived edition-story image support for stable published output

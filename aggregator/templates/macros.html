@@ -26,7 +26,7 @@
         {% set b_class = bias_color_class(outlet.bias_score) %}
         <span class="bias-label-box {{ b_class }}">{{ bias_label(outlet.bias_score) }}</span>
         {% if outlet.bias_source == 'allsides' %}
-          <span class="source-badge" title="AllSides rating">AS</span>
+          <span class="source-badge" title="AllSides rating, as of {{ allsides_as_of_text() }}">AS</span>
         {% else %}
           <span class="source-badge" title="AI generated rating">AI</span>
         {% endif %}

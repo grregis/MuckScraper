@@ -2,13 +2,21 @@
 # AllSides Media Bias Ratings mapped to MuckScraper's 1-5 scale.
 # 1=Left, 2=Lean Left, 3=Center, 4=Lean Right, 5=Right
 # Source: allsides.com/media-bias/media-bias-ratings
-# Last updated: April 2026
+# Last updated: 2026-12-11, from the AllSides ratings list (BUILTIN_RATINGS_DATE).
+# Keep it current: after a paste on Settings › AllSides ratings, copy the
+# changes into this list so new installs start from them (Regis, 2026-12-13).
 #
 # This list is the starting point. An admin can update the ratings from
 # AllSides itself on Settings › AllSides ratings (2026-12-11, Regis): copy the
 # ratings list from allsides.com in a browser and paste it there. AllSides
 # refuses scripts, so the update is a paste, never a fetch. Pasted ratings
 # are stored in the AppSetting `allsides_ratings_v1` and win over this list.
+
+from datetime import date
+
+# When the list below was last checked against allsides.com. Shown to readers
+# ("as of") and used for the 30-day reminder until an admin pastes a newer list.
+BUILTIN_RATINGS_DATE = date(2026, 12, 11)
 
 ALLSIDES_BIAS = {
     # Wire Services
@@ -24,7 +32,7 @@ ALLSIDES_BIAS = {
     "PBS NewsHour": 3,
     "PBS News": 3,
     "BBC": 2,
-    "BBC News": 2,
+    "BBC News": 3,
 
     # Center-Left Networks
     "ABC News": 2,
@@ -34,10 +42,10 @@ ALLSIDES_BIAS = {
     "CNN": 2,
 
     # Print / Digital Center-Left
-    "The Washington Post": 1,
-    "Washington Post": 1,
-    "The New York Times": 1,
-    "New York Times": 1,
+    "The Washington Post": 2,
+    "Washington Post": 2,
+    "The New York Times": 2,
+    "New York Times": 2,
     "The Guardian": 1,
     "Guardian": 1,
     "The Atlantic": 1,
@@ -52,23 +60,23 @@ ALLSIDES_BIAS = {
     "Newsweek": 3,
 
     # Center
-    "Axios": 3,
+    "Axios": 2,
     "The Hill": 3,
     "Hill": 3,
-    "RealClearPolitics": 3,
-    "Real Clear Politics": 3,
-    "USA Today": 3,
+    "RealClearPolitics": 4,
+    "Real Clear Politics": 4,
+    "USA Today": 2,
     "Bloomberg": 3,
     "Forbes": 3,
     "Al Jazeera": 2,
     "Al Jazeera English": 2,
     "Christian Science Monitor": 3,
     "The Christian Science Monitor": 3,
-    "The Economist": 3,
+    "The Economist": 2,
 
     # Center-Right
-    "Wall Street Journal": 4,
-    "The Wall Street Journal": 4,
+    "Wall Street Journal": 3,
+    "The Wall Street Journal": 3,
     "National Post": 4,
     "The Telegraph": 4,
     "Telegraph": 4,
@@ -81,7 +89,7 @@ ALLSIDES_BIAS = {
     "The Washington Times": 4,
     "National Review": 4,
     "Fox Business": 4,
-    "Reason": 4,
+    "Reason": 3,
     "The Dispatch": 4,  # Lean Right (AllSides blind survey, 2024); added 2026-10-16
 
     # Right
@@ -92,12 +100,50 @@ ALLSIDES_BIAS = {
     "Breitbart News Network": 5,
     "The Daily Wire": 5,
     "Daily Wire": 5,
-    "Newsmax": 5,
+    "Newsmax": 4,
     "Toronto Sun": 5,
     "The Federalist": 5,
-    "Daily Caller": 5,
-    "The Daily Caller": 5,
+    "Daily Caller": 4,
+    "The Daily Caller": 4,
     "New York Sun": 4,
+
+    # Added from the AllSides ratings list, 2026-12-11 (Featured tab, pasted
+    # on Settings › AllSides ratings).
+    "AlterNet": 1,
+    "Alternet": 1,
+    "Associated Press Fact Check": 2,
+    "Blaze Media": 5,
+    "BuzzFeed News": 1,
+    "CBN": 5,
+    "CNBC": 2,
+    "Daily Beast": 1,
+    "Democracy Now!": 1,
+    "Forgotten Fact Checks (National Review)": 5,
+    "Independent Journal Review": 5,
+    "Jacobin": 1,
+    "Just The News": 4,
+    "MS NOW": 1,
+    "MS Now": 1,
+    "MarketWatch": 3,
+    "Mother Jones": 1,
+    "NewsNation": 3,
+    "One America News Network (OAN)": 5,
+    "ProPublica": 2,
+    "Semafor": 2,
+    "Slate": 1,
+    "The American Conservative": 4,
+    "The American Spectator": 5,
+    "The Daily Beast": 1,
+    "The Epoch Times": 4,
+    "The Free Press": 4,
+    "The Intercept": 1,
+    "The Nation": 1,
+    "The New Yorker": 1,
+    "The Post Millennial": 5,
+    "Time Magazine": 2,
+    "Upward News": 4,
+    "WSJ": 3,
+    "ZeroHedge": 4,
 }
 
 
@@ -349,8 +395,20 @@ def note_outlets_updated(count):
     invalidate_cache()
 
 
+def ratings_as_of():
+    """The date the ratings in use were last checked against allsides.com:
+    the newer of the built-in list's date and the last pasted update."""
+    stamp = stored_update().get("updated_at")
+    try:
+        pasted = datetime.fromisoformat(stamp).date() if stamp else None
+    except ValueError:
+        pasted = None
+    return max(d for d in (BUILTIN_RATINGS_DATE, pasted) if d)
+
+
 def update_status(now=None):
-    """When the ratings were last updated from AllSides and whether it is due."""
+    """When the ratings were last checked against AllSides and whether a check
+    is due (30 days after the newer of the built-in list and the last paste)."""
     now = now or datetime.utcnow()
     value = stored_update()
     stamp = value.get("updated_at")
@@ -358,8 +416,12 @@ def update_status(now=None):
         when = datetime.fromisoformat(stamp) if stamp else None
     except ValueError:
         when = None
-    days = (now - when).days if when else None
-    return {"updated_at": when, "days": days, "due": when is None or days >= DUE_AFTER_DAYS,
+    as_of = ratings_as_of()
+    age = (now.date() - as_of).days
+    return {"updated_at": when, "days": (now - when).days if when else None,
+            "as_of": as_of, "age_days": age, "due": age >= DUE_AFTER_DAYS,
+            "next_in": max(0, DUE_AFTER_DAYS - age),
+            "builtin_as_of": BUILTIN_RATINGS_DATE,
             "pasted": value.get("pasted"), "changed": value.get("changed"),
             "outlets_updated": value.get("outlets_updated"),
             "stored": len(value.get("ratings") or {}), "builtin": len(ALLSIDES_BIAS)}
