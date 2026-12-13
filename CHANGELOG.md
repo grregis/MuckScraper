@@ -50,6 +50,9 @@ All notable changes to MuckScraper are documented here.
   card with the date and an "Update due" tag once the ratings are 30 days
   old, and the Settings menu marks the page DUE. The old Sync AllSides Ratings
   card is gone: every full run does that now.
+- The AllSides ratings now carry their licence: AllSides Media Bias
+  Ratings™ by AllSides.com are licensed under CC BY-NC 4.0 (in
+  `allsides_lookup.py` and the README).
 - Admin Tools shows the version you're running, and once a day the scheduler
   checks GitHub for a newer release and says so there, with a link to its
   release notes. The check is one anonymous request to GitHub's public API;
