@@ -136,6 +136,8 @@ def normalize_source_name(name):
         "reason magazine": "Reason",
         "newsmax - newsfront": "Newsmax",
         "the daily wire - breaking news, videos & podcasts": "The Daily Wire",
+        # AllSides rates BuzzFeed News; feeds call it "BuzzFeed" (2026-12-14).
+        "buzzfeed": "BuzzFeed News",
 
     }
 
@@ -158,6 +160,12 @@ def normalize_source_name(name):
         "dailymail.com": "Daily Mail",
         "upi.com": "UPI",
         "reason.com": "Reason",
+        # Found by the 2026-12-14 review: AI-rated (or unrated) duplicates of
+        # AllSides-rated outlets. Cbn.com had been AI-rated Lean Left.
+        "semafor.com": "Semafor",
+        "buzzfeed.com": "BuzzFeed News",
+        "jacobin.com": "Jacobin",
+        "cbn.com": "CBN",
     }
     domain = name_lower[4:] if name_lower.startswith("www.") else name_lower
     if domain in domain_names:

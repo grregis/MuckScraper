@@ -35,6 +35,23 @@ class SourceNameFromUrlTests(unittest.TestCase):
             self.assertEqual(normalize_source_name(feed_title), name)
             self.assertEqual(get_allsides_score(name), float(ALLSIDES_BIAS[name]))
 
+    def test_bare_domain_and_short_names_find_allsides(self):
+        # 2026-12-14: these were AI-rated or unrated beside the rated outlet.
+        from news_fetcher.allsides_lookup import ALLSIDES_BIAS
+        cases = {
+            "Semafor.com": "Semafor",
+            "Buzzfeed": "BuzzFeed News",
+            "BuzzFeed": "BuzzFeed News",
+            "buzzfeed.com": "BuzzFeed News",
+            "Jacobin.com": "Jacobin",
+            "Cbn.com": "CBN",
+        }
+        for raw, name in cases.items():
+            self.assertEqual(normalize_source_name(raw), name)
+            self.assertEqual(get_allsides_score(name), float(ALLSIDES_BIAS[name]))
+        # The Fox TV network site is not Fox News.
+        self.assertNotEqual(normalize_source_name("Fox.com"), "Fox News")
+
     def test_unknown_domain(self):
         self.assertIsNone(source_name_from_url("https://example.com/a"))
 
