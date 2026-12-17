@@ -357,3 +357,39 @@ class EditionDedupeEmbeddingTests(unittest.TestCase):
     def test_near_title_match_without_usable_embeddings_still_counts(self):
         a, b = self._near_title_pair([1.0, 0.0, 0.0], [0.6, 0.8, 0.0], content_len=100)
         self.assertTrue(stories_look_duplicate_for_edition(a, b))
+
+
+class EditionDedupeFillerWordTests(unittest.TestCase):
+    """2026-12-17: leader(s), meet and unclear carry no event identity."""
+
+    @classmethod
+    def setUpClass(cls):
+        if IMPORT_ERROR is not None:
+            raise unittest.SkipTest(f"Project dependencies are not installed: {IMPORT_ERROR}")
+
+    def test_cyberattack_story_is_not_a_g20_angle(self):
+        # ed. 856: dropped on cyberattack/leader/russia
+        cyberattack = make_story(
+            "UK accuses Russia of cyberattack on energy sector",
+            ["UK leader blames Russia for cyberattack on power grid"],
+            ["BBC News"],
+        )
+        g20 = make_story(
+            "Albanese joins G20 leaders demanding Putin stop Ukraine war",
+            ["Albanese, as G20 leader, says Russia must answer for cyberattack claims"],
+            ["ABC News (Australia)"],
+        )
+        self.assertFalse(stories_look_duplicate_for_edition(cyberattack, g20))
+
+    def test_unclear_and_meet_do_not_complete_a_match(self):
+        a = make_story(
+            "G20 leaders adopt declaration, unclear whether Trump backs it",
+            ["Climate wording divides G20 leaders as they meet; Trump's stance unclear"],
+            ["Reuters"],
+        )
+        b = make_story(
+            "US and India sign trade deal at G20 summit",
+            ["India signs tariff pact with US; when Modi and Trump meet is unclear"],
+            ["CNBC"],
+        )
+        self.assertFalse(stories_look_duplicate_for_edition(a, b))

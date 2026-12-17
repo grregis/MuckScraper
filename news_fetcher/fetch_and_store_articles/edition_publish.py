@@ -171,6 +171,12 @@ EDITION_DEDUPE_GENERIC_TOKENS |= {
     # edition 486 (2026-10-01): Gershkovich vs Kasparov on him/life/russia,
     # UK air base vs FlyDubai on attack/behind/iran
     "him", "life", "behind",
+    # 2026-12-17 (reviews 12-15 and 12-16): "UK accuses Russia of
+    # cyberattack" dropped against "Albanese at G20" on
+    # cyberattack/leader/russia; a Saudi defence minister meeting against
+    # Eisenkot at Mar-a-Lago on .../meet/...; the 65-article G20 story
+    # against an India trade deal on g20/trump/unclear.
+    "leader", "leaders", "meet", "unclear",
 }
 
 
@@ -479,6 +485,103 @@ def _first_story_article(story):
     return None
 
 
+def new_original_article_count(story, since):
+    """Original (non-copy) articles fetched after `since`; all of them when
+    there is no previous edition."""
+    originals = original_articles(story.articles)
+    if since is None:
+        return len(originals)
+    return sum(1 for article in originals if article.fetched_at and article.fetched_at > since)
+
+
+# Larger story wins a same-event match (2026-12-17, Regis). The selection
+# below keeps whichever duplicate the ranker put first, and the ranker often
+# prefers a small angle: eds. 854, 856 and 857 kept a 4- or 15-article angle
+# and dropped the main G20 / Eisenkot story (24-65 articles). Size is the
+# articles new since the previous edition, not the total, so a long-running
+# story with one new article doesn't push out the new development the ranker
+# picked (the 91-article Eisenkot story vs the Oct 7 inquiry, ed. 855).
+def prefer_larger_same_event_stories(candidates, size, look_duplicate=None):
+    """`candidates` is the ranked list of (story, has_updates). Walks it in
+    order keeping one representative per same-event group; a later story that
+    matches a representative and is strictly larger (by `size`) takes the
+    representative's place, and the representative is dropped. A smaller
+    match stays where it is (the selection's own check skips it as before).
+    Returns (new list, [(dropped, replaced_by), ...])."""
+    look_duplicate = look_duplicate or stories_look_duplicate_for_edition
+    result = list(candidates)
+    representatives = []  # indexes into result
+    removed = set()
+    swaps = []
+    sizes = {}
+
+    def size_of(story):
+        if story.id not in sizes:
+            sizes[story.id] = size(story)
+        return sizes[story.id]
+
+    for index, (story, _) in enumerate(candidates):
+        matched = None
+        for rep_index in representatives:
+            if look_duplicate(story, result[rep_index][0]):
+                matched = rep_index
+                break
+        if matched is None:
+            representatives.append(index)
+            continue
+        representative = result[matched][0]
+        if size_of(story) > size_of(representative):
+            swaps.append((representative, story))
+            result[matched] = candidates[index]
+            removed.add(index)
+    return [pair for index, pair in enumerate(result) if index not in removed], swaps
+
+
+def story_has_two_sides(story):
+    """Rated original articles from at least two of left-ish / center /
+    right-ish. Unrated articles don't count."""
+    sides = set()
+    for article in original_articles(story.articles):
+        score = article.bias_score
+        if score is None and article.outlet:
+            score = article.outlet.bias_score
+        bucket = bias_bucket_for_score(score)
+        if bucket in ("left", "lean_left"):
+            sides.add("left")
+        elif bucket in ("right", "lean_right"):
+            sides.add("right")
+        elif bucket == "center":
+            sides.add("center")
+        if len(sides) >= 2:
+            return True
+    return False
+
+
+# Top 10 needs two sides (2026-12-17, Regis): a story covered by one side only
+# ran at #2 (ed. 859, 0/0/5) and #18 (ed. 857) with its sources' verdicts as
+# the headline and summary. Such a story still runs, below #10. If fewer than
+# 10 stories have two sides, the best-ranked one-sided stories fill the gap.
+TOP_SLOTS_NEEDING_TWO_SIDES = 10
+
+
+def order_with_two_sided_top(ranked, has_two_sides=None, top=TOP_SLOTS_NEEDING_TWO_SIDES):
+    """`ranked` is the display order. Returns it with one-sided stories moved
+    below the first `top` slots, keeping score order within each part."""
+    has_two_sides = has_two_sides or story_has_two_sides
+    slots = min(top, len(ranked))
+    flags = [has_two_sides(pair[0]) for pair in ranked]
+    one_sided_allowed = max(0, slots - sum(flags))
+    head, tail = [], []
+    for pair, two_sided in zip(ranked, flags):
+        if len(head) < slots and (two_sided or one_sided_allowed > 0):
+            if not two_sided:
+                one_sided_allowed -= 1
+            head.append(pair)
+        else:
+            tail.append(pair)
+    return head + tail
+
+
 def publish_edition():
     """
     Create an Edition record for the current fetch cycle.
@@ -630,6 +733,19 @@ def publish_edition():
     top_20 = []
     dedupe_skip_count = 0
     logged_duplicate_ids = set()
+
+    deduped, larger_swaps = prefer_larger_same_event_stories(
+        deduped, lambda story: new_original_article_count(story, prev_published_at))
+    for dropped, larger in larger_swaps:
+        dedupe_skip_count += 1
+        logged_duplicate_ids.add(dropped.id)
+        logger.info(
+            "[Edition] Skipping same-event duplicate candidate %s '%s' -- larger %s '%s' takes its place (%s vs %s new original articles)",
+            dropped.id, (dropped.headline or dropped.title or "")[:90],
+            larger.id, (larger.headline or larger.title or "")[:90],
+            new_original_article_count(dropped, prev_published_at),
+            new_original_article_count(larger, prev_published_at),
+        )
 
     def is_duplicate_of_kept(story):
         """Same-event check against the stories kept so far. Logs each skipped
@@ -831,6 +947,17 @@ def publish_edition():
     # lower-scored story before a higher-scored one. Display order should
     # still reflect importance, so sort by headline_score after selection.
     top_20.sort(key=lambda pair: pair[0].headline_score or 0, reverse=True)
+    score_order_ids = [story.id for story, _ in top_20]
+    top_20 = order_with_two_sided_top(top_20)
+    moved_below_top = [
+        story.id for story, _ in top_20[TOP_SLOTS_NEEDING_TWO_SIDES:]
+        if story.id in score_order_ids[:TOP_SLOTS_NEEDING_TWO_SIDES]
+    ]
+    if moved_below_top:
+        logger.info(
+            "[Edition] One-sided stories moved below #%s: %s",
+            TOP_SLOTS_NEEDING_TWO_SIDES, ", ".join(str(story_id) for story_id in moved_below_top),
+        )
 
     updated_repeat_count = 0
     carryover_count = 0
@@ -868,6 +995,8 @@ def publish_edition():
         "updated_repeat_count": updated_repeat_count,
         "dedupe_skip_count": dedupe_skip_count,
         "running_story_skip_count": len(running_story_skip_ids),
+        "larger_duplicate_swap_count": len(larger_swaps),
+        "one_sided_moved_below_top": len(moved_below_top),
         "mixed_coverage_count": mixed_coverage_count,
         "balance_bucket_counts": balance_bucket_counts,
         "caps_skipped_bias": constrained_skip_counts["bias_cap"],

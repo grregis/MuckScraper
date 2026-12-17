@@ -234,6 +234,11 @@ OPINION_URL_HINTS = (
     "/editorials/",
     "/commentisfree/",
     "/op-eds/",
+    # Reuters "COMMENTARY:" columns (Reuters Open Interest, Morning Bid,
+    # Trading Day) and CNA's: every /commentary/ URL stored up to 2026-12-17
+    # was a column or a year-end round-up. One became an edition's #3
+    # headline (111689, ed. 855).
+    "/commentary/",
 )
 
 # Host + path prefixes refused outright: not news and not Op/Ed either.
@@ -297,7 +302,9 @@ CARTOONIST_SLUG = re.compile(r"^[a-z]+-[a-z]+-cartoons?(?:-|$)")
 # all, and others (Fox News' Outkick vertical) fold "opinion-" into a slug
 # rather than a path segment.
 OPINION_TITLE_PATTERNS = (
-    re.compile(r"^\s*(?:opinion|editorial)\s*[:|]", re.IGNORECASE),
+    # "Commentary:" added 2026-12-17: Reuters files some of its columns under
+    # /legal/ ("COMMENTARY: Weil collapse shows the fragility...").
+    re.compile(r"^\s*(?:opinion|editorial|commentary)\s*[:|]", re.IGNORECASE),
 )
 
 # Columnists whose outlet marks a column only by putting the writer's name in

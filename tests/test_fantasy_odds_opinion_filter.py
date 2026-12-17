@@ -151,3 +151,20 @@ class ExaminerOpEdTests(unittest.TestCase):
         self.assertFalse(is_opinion_article(
             title="Democrats optimistic they can overcome split-ticket voters",
             url="https://www.washingtonexaminer.com/news/campaigns/congressional/4781935/democrats-optimistic-split-ticket/"))
+
+
+class CommentaryTests(unittest.TestCase):
+    def test_reuters_commentary_path_is_opinion(self):
+        self.assertTrue(is_opinion_article(
+            title="Fed rate cuts in 2027 may be extremely under-priced",
+            url="https://www.reuters.com/commentary/reuters-open-interest/fed-rate-cuts-2027-may-be-extremely-under-priced-2026-12-10/"))
+
+    def test_commentary_title_prefix_is_opinion(self):
+        self.assertTrue(is_opinion_article(
+            title="COMMENTARY: Weil collapse shows the fragility behind Big Law's billions",
+            url="https://www.reuters.com/legal/litigation/weil-collapse-shows-fragility-behind-big-laws-billions-2026-12-01/"))
+
+    def test_commentary_word_in_news_title_stays_news(self):
+        self.assertFalse(is_opinion_article(
+            title="Network faces backlash over commentary during Thanksgiving game",
+            url="https://www.reuters.com/sports/network-faces-backlash-over-commentary-2026-11-28/"))
