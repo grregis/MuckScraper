@@ -162,7 +162,7 @@ def normalize_url(url):
         return url
 
 
-_TAG_TEXT = re.compile(r"<[^>]+>")
+_TAG_TEXT = re.compile(r"<[^<>]+>")
 _SPACES = re.compile(r"\s+")
 # outlet id -> (loaded at, [text of its last articles, newest first])
 _OUTLET_TEXTS = {}

@@ -22,6 +22,26 @@ class CleanBylineTests(unittest.TestCase):
         self.assertEqual(clean_byline("Jane Doe - The Associated Press"), "Jane Doe")
         self.assertEqual(clean_byline("Jane Doe, Fox News", source_name="Fox News"), "Jane Doe")
 
+    def test_several_trailing_outlets(self):
+        self.assertEqual(clean_byline("Jane Doe, CNN | Reuters - AP"), "Jane Doe")
+        self.assertEqual(clean_byline("Jane Doe - , Reuters"), "Jane Doe")   # separators in a row
+        # Only trailing credits are cut here; a credit between names is dropped by _tidy_names.
+        self.assertEqual(clean_byline("Jane Doe, Reuters, John Roe"), "Jane Doe and John Roe")
+
+    def test_long_crafted_byline_is_refused_quickly(self):
+        # Security report 2026-12-17: one regex split per trailing credit made
+        # this quadratic (18 KB took ~1 s, growing with the square).
+        import time
+        for raw in ("Jane Doe" + ", Reuters" * 20000, "<b>" * 5000 + "Jane Doe",
+                    "Jane Doe" + " in Aa" * 3000):
+            start = time.perf_counter()
+            self.assertIsNone(clean_byline(raw))
+            self.assertLess(time.perf_counter() - start, 0.5)
+        # Under the raw bound but long: still linear, and the credits go.
+        start = time.perf_counter()
+        self.assertEqual(clean_byline("Jane Doe" + ", Reuters" * 80), "Jane Doe")
+        self.assertLess(time.perf_counter() - start, 0.5)
+
     def test_place_agencies_and_role(self):
         self.assertEqual(clean_byline("Richard Luscombe in Miami"), "Richard Luscombe")
         self.assertEqual(clean_byline("Carlos Mureithi in Nairobi and agencies"), "Carlos Mureithi")

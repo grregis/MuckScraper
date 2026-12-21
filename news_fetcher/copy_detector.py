@@ -28,7 +28,7 @@ MIN_TEXT_CHARS = 500     # same floor as has_good_original / CLAUDE.md
 MIN_SHINGLES = 30
 LOOKBACK_HOURS = 48
 
-_TAG = re.compile(r"<[^>]+>")
+_TAG = re.compile(r"<[^<>]+>")
 _SPACE = re.compile(r"\s+")
 _WORD = re.compile(r"[a-z0-9]+")
 

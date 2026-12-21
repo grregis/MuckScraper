@@ -53,7 +53,7 @@ def strip_html(text):
     if not text:
         return ""
     # Remove HTML tags
-    text = re.sub(r'<[^>]+>', ' ', text)
+    text = re.sub(r'<[^<>]+>', ' ', text)
     # Decode common HTML entities
     text = text.replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>') \
                .replace('&nbsp;', ' ').replace('&quot;', '"').replace('&#39;', "'")

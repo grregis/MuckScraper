@@ -344,7 +344,7 @@ def should_auto_rescrape_article(article, minimum_content_length=500):
     """Return True when this article is a good candidate for bulk auto-rescrape."""
     status = (getattr(article, "scrape_status", None) or "pending").lower()
     content = getattr(article, "content", None) or ""
-    content_length = len(_clean_text(re.sub(r"<[^>]+>", " ", content)))
+    content_length = len(_clean_text(re.sub(r"<[^<>]+>", " ", content)))
 
     if status in (SCRAPE_STATUS_BLOCKED, SCRAPE_STATUS_SKIPPED):
         return False
@@ -485,7 +485,7 @@ def detect_bad_scrape(content):
         return False, None
 
     # Strip HTML and collapse whitespace for clean comparison
-    clean = re.sub(r'<[^>]+>', ' ', content)
+    clean = re.sub(r'<[^<>]+>', ' ', content)
     clean = re.sub(r'\s+', ' ', clean).strip().lower()
 
     for indicator in STRONG_BAD_SCRAPE_INDICATORS:

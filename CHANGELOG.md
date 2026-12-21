@@ -6,6 +6,16 @@ All notable changes to MuckScraper are documented here.
 
 ## [Unreleased]
 
+### Security
+- **Quadratic-time regular expressions on fetched text.** Stripping HTML tags
+  (`<[^>]+>`, seven places) took time growing with the square of the input
+  when it held many unclosed `<`, and byline cleaning re-split the whole
+  byline once per trailing outlet credit. A feed or page crafted that way
+  could stall a fetch run. Tag stripping now uses `<[^<>]+>` (same output on
+  real HTML), and `clean_byline()` refuses bylines over 2,000 characters raw
+  or 800 as text before any pattern runs and drops trailing credits in one
+  pass.
+
 ## [1.4.0] - 2026-12-13
 
 ### Upgrading

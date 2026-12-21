@@ -11,6 +11,12 @@ import re
 from bs4 import BeautifulSoup
 
 MAX_BYLINE_CHARS = 200
+# Input bounds, checked before any regex runs (security report 2026-12-17:
+# several patterns below are superlinear on long crafted input). A real
+# byline, markup included, is far shorter than either.
+MAX_RAW_BYLINE_CHARS = 2000
+MAX_BYLINE_TEXT_CHARS = 4 * MAX_BYLINE_CHARS
+_OUTLET_SEPARATOR_RE = re.compile(r"\s*[,|]\s*|\s+[-–—]\s+")
 
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 _BY_PREFIX_RE = re.compile(r"^\s*(?:written\s+)?by[:\s]+", re.I)
@@ -96,6 +102,23 @@ def _tidy_names(text):
     return _join_names(names)
 
 
+def _strip_trailing_outlets(text, outlets):
+    """Drop trailing outlet credits ("Jane Doe, CNN | Reuters" -> "Jane Doe")
+    in one right-to-left pass over the separators, found once. The first
+    segment is always kept. Same result as the old loop, which re-split the
+    whole byline once per credit removed (quadratic)."""
+    separators = list(_OUTLET_SEPARATOR_RE.finditer(text))
+    end = len(text)
+    for sep in reversed(separators):
+        segment = text[sep.end():end].strip().lower()
+        if segment and segment not in outlets:   # empty: two separators in a row
+            break
+        end = sep.start()
+    if end == len(text):
+        return text
+    return text[:end].rstrip(" ,|-–—")
+
+
 def clean_byline(raw, source_name=None, outlet_names=()):
     """A display byline from whatever a feed, API or page gave, or None.
 
@@ -105,10 +128,12 @@ def clean_byline(raw, source_name=None, outlet_names=()):
     `outlet_names` (lowercase) are other outlets' names: a syndicated piece
     credited "Washington Post" names no person either.
     """
-    if not raw or not isinstance(raw, str):
+    if not raw or not isinstance(raw, str) or len(raw) > MAX_RAW_BYLINE_CHARS:
         return None
     text = BeautifulSoup(raw, "html.parser").get_text(" ") if "<" in raw else raw
     text = _SPACE_RE.sub(" ", text).strip()
+    if len(text) > MAX_BYLINE_TEXT_CHARS:
+        return None
 
     # RSS 2.0 <author> is "email (Name)".
     match = re.fullmatch(r"\S+@\S+\s*\((.+)\)", text)
@@ -126,12 +151,7 @@ def clean_byline(raw, source_name=None, outlet_names=()):
     text = _ROLE_SUFFIX_RE.sub("", text)
 
     own_outlet = (source_name or "").strip().lower()
-    while True:
-        parts = re.split(r"\s*[,|]\s*|\s+[-–—]\s+", text)
-        if len(parts) > 1 and parts[-1].strip().lower() in (_TRAILING_OUTLETS | {own_outlet}):
-            text = text[: text.lower().rfind(parts[-1].strip().lower())].rstrip(" ,|-–—")
-            continue
-        break
+    text = _strip_trailing_outlets(text, _TRAILING_OUTLETS | {own_outlet})
 
     text = _SPACE_RE.sub(" ", text).strip(" ,|;-–—")
     lowered = text.lower()

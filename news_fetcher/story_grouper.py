@@ -176,7 +176,7 @@ def strip_to_snippet(html_content, max_chars=300):
     """Strip HTML tags and return a plain text snippet for LLM context."""
     if not html_content:
         return ""
-    text = re.sub(r'<[^>]+>', ' ', html_content)
+    text = re.sub(r'<[^<>]+>', ' ', html_content)
     text = re.sub(r'\s+', ' ', text).strip()
     return text[:max_chars]
 

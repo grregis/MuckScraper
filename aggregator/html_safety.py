@@ -110,7 +110,7 @@ def plain_text_br(text):
     return Markup("<br>").join(escape(text).split("\n"))
 
 
-_TAG_RE = re.compile(r"<[^>]+>")
+_TAG_RE = re.compile(r"<[^<>]+>")
 
 
 def strip_title_tags(text):
