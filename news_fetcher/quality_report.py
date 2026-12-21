@@ -20,7 +20,7 @@ import re
 import sys
 import time
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from news_fetcher import quality_checks as qc
 
@@ -47,12 +47,19 @@ def _load_setting(key):
 
 
 def _parse_iso(value):
+    """ISO time as a naive UTC datetime, the form the database columns use.
+    An offset ("...+00:00", "...-05:00", "Z") is converted to UTC and dropped;
+    comparing an aware time with the naive columns crashed the headline
+    section (review 2026-12-14)."""
     if not value:
         return None
     try:
-        return datetime.fromisoformat(value)
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
     except ValueError:
         return None
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+    return parsed
 
 
 def _cap(items):

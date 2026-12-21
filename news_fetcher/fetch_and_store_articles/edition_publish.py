@@ -731,13 +731,15 @@ def publish_edition():
             seen.add(story.id)
             deduped.append((story, has_updates))
     top_20 = []
-    dedupe_skip_count = 0
+    # Stories skipped as duplicates, each once: the selection passes below see
+    # the same candidate up to four times, and counting every refusal made the
+    # total about a third higher than the logged skips (12 counted against 4
+    # logged in ed. 861). The count is now taken from these sets at the end.
     logged_duplicate_ids = set()
 
     deduped, larger_swaps = prefer_larger_same_event_stories(
         deduped, lambda story: new_original_article_count(story, prev_published_at))
     for dropped, larger in larger_swaps:
-        dedupe_skip_count += 1
         logged_duplicate_ids.add(dropped.id)
         logger.info(
             "[Edition] Skipping same-event duplicate candidate %s '%s' -- larger %s '%s' takes its place (%s vs %s new original articles)",
@@ -846,7 +848,6 @@ def publish_edition():
         if not _story_has_left_and_right_coverage(story):
             continue
         if is_duplicate_of_kept(story):
-            dedupe_skip_count += 1
             continue
         if not can_add_balanced(story):
             continue
@@ -869,7 +870,6 @@ def publish_edition():
             if _story_balance_bucket(story) != bucket:
                 continue
             if is_duplicate_of_kept(story):
-                dedupe_skip_count += 1
                 continue
             if not can_add_balanced(story):
                 continue
@@ -884,7 +884,6 @@ def publish_edition():
         if story.id in selected_ids:
             continue
         if is_duplicate_of_kept(story):
-            dedupe_skip_count += 1
             continue
         if not can_add_balanced(story):
             continue
@@ -976,6 +975,7 @@ def publish_edition():
         db.session.add(es)
 
     db.session.commit()
+    dedupe_skip_count = len(logged_duplicate_ids | set(running_story_skip_ids))
     logger.info(
         f"[Edition] Published {edition_type} edition for {today} "
         f"with {len(top_20)} stories ({carryover_count} unchanged carry-overs, "

@@ -29,6 +29,15 @@ ROUNDUP_URL_HINTS = (
     "top-stories",
 )
 
+# NPR's daily "Up First" newsletter ("Trump vetoes Epstein bill. And, SCOTUS
+# to hear ... Carroll's case"): two or three unrelated stories per item, so it
+# joins one and then links others to it (2026-12-20 review: Carroll matched
+# the Epstein override, Mangione landed in it; 165 in the database by then).
+# Matched on the slug's start, on npr.org only: NPR misspells "newsletter" in
+# some slugs ("up-first-newsltter-"), and other outlets' "picks-up-first-win"
+# slugs are news.
+NPR_UP_FIRST_SLUG = re.compile(r"/up-first-[a-z0-9-]*$")
+
 LOW_VALUE_URL_HINTS = (
     "/video/",
     "/videos/",
@@ -339,7 +348,11 @@ def is_roundup_article(title=None, url=None):
     if any(pattern.search(normalized_title) for pattern in ROUNDUP_TITLE_PATTERNS):
         return True
 
-    parsed_path = urlparse(url or "").path.lower()
+    parsed = urlparse(url or "")
+    parsed_path = parsed.path.lower()
+    host = (parsed.hostname or "").lower()
+    if (host == "npr.org" or host.endswith(".npr.org")) and NPR_UP_FIRST_SLUG.search(parsed_path.rstrip("/")):
+        return True
     return any(hint in parsed_path for hint in ROUNDUP_URL_HINTS)
 
 
