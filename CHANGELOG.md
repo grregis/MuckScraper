@@ -4,7 +4,7 @@ All notable changes to MuckScraper are documented here.
  
 ---
 
-## [Unreleased]
+## [1.4.1] - 2026-12-23
 
 ### Security
 - **Quadratic-time regular expressions on fetched text.** Stripping HTML tags
@@ -14,7 +14,29 @@ All notable changes to MuckScraper are documented here.
   could stall a fetch run. Tag stripping now uses `<[^<>]+>` (same output on
   real HTML), and `clean_byline()` refuses bylines over 2,000 characters raw
   or 800 as text before any pattern runs and drops trailing credits in one
-  pass.
+  pass. Reported privately by Siwen Jin, Jiahao Zeng, Yanwei Sun and Zifeng
+  Kang (Beijing University of Posts and Telecommunications).
+
+### Changed
+- **Editions: the larger story wins a same-event match.** When two
+  candidates are the same event, the one with more original articles new
+  since the previous edition takes the slot (a small angle used to push the
+  main story out).
+- **Editions: the top 10 needs two sides.** A story covered by only one of
+  left, center and right ranks below #10, unless there aren't enough
+  two-sided stories to fill the top 10.
+- Edition dedupe ignores the filler words "leader(s)", "meet" and "unclear".
+
+### Fixed
+- `/commentary/` URLs and "Commentary:" titles are opinion (Reuters columns
+  were reaching editions as news).
+- NPR's "Up First" newsletter items are refused as roundups: each covers two
+  or three unrelated stories and linked them together.
+- The edition's dedupe-skip count counts each skipped story once (the same
+  refusal was counted up to four times).
+- `quality_report --since` accepts a time with a UTC offset or `Z`.
+- Semafor.com, BuzzFeed, Jacobin.com and Cbn.com map to their AllSides
+  outlet names.
 
 ## [1.4.0] - 2026-12-13
 

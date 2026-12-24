@@ -27,7 +27,7 @@ from aggregator.models import AppSetting, db
 
 logger = logging.getLogger(__name__)
 
-__version__ = "1.4.0"
+__version__ = "1.4.1"
 
 GITHUB_REPO = "grregis/MuckScraper"
 LATEST_RELEASE_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
