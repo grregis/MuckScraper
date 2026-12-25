@@ -20,6 +20,12 @@ All notable changes to MuckScraper are documented here.
   byline is filled in from a "By ..." line or the closing credits
   ("Reporting by ...") when the feed gave none.
 
+### Fixed
+- **Container Restart now knows about backfills.** Restarting the scheduler or
+  the database from Admin Tools while a summary or byline backfill is running
+  is refused with the usual warning (and "Restart Anyway"), instead of cutting
+  the backfill off.
+
 ## [1.4.1] - 2026-12-23
 
 ### Security

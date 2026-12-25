@@ -147,8 +147,10 @@ def _running_operations():
     container restart could interrupt, each tagged with which of this
     project's containers restarting would interrupt (`affects`). Covers:
     scheduled fetch/pipeline runs, manual on-demand fetches, the six bulk
-    admin actions and per-resource AI tasks.
+    admin actions, per-resource AI tasks and the two backfills.
     """
+    from news_fetcher import backfill, byline_backfill
+
     ops = []
 
     fetch_status = _load_json_setting(FETCH_RUN_STATUS_KEY)
@@ -192,6 +194,19 @@ def _running_operations():
                 "label": f"AI task: {payload.get('task_type')} #{payload.get('resource_id')}",
                 "affects": {"app", "postgres"},
                 "started_at": payload.get("started_at"),
+            })
+
+    # A backfill can run for many hours, so what counts is when it last
+    # reported progress, not when it started.
+    for label, status in (("Summary backfill", backfill.get_status()),
+                          ("Byline backfill", byline_backfill.get_status())):
+        if backfill.is_running(status) and _is_running_and_fresh(
+                {"status": "running", "started_at": status.get("updated_at") or status.get("started_at")}):
+            ops.append({
+                "kind": "other",
+                "label": label,
+                "affects": {"scheduler", "postgres"},
+                "started_at": status.get("started_at"),
             })
 
     return ops
