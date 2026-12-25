@@ -324,13 +324,14 @@ def _process_paste(article_id):
 def paste_article_text(article_id):
     """Article text a person copied from their own browser (pasted_text.py)."""
     from news_fetcher import pasted_text
+    from news_fetcher.paste_cleanup import tidy_paste
 
     article = Article.query.get_or_404(article_id)
-    text = pasted_text.clean_paste(request.form.get("text"))
+    text, byline, removed = tidy_paste(pasted_text.clean_paste(request.form.get("text")), article.source)
     problem = pasted_text.paste_problem(text)
     if problem:
         flash(problem, "error")
-    elif pasted_text.submit(article, text, current_user.username) == pasted_text.HELD:
+    elif pasted_text.submit(article, text, current_user.username, byline, removed) == pasted_text.HELD:
         flash("This doesn't look like the right article, so the text is on hold.", "error")
     else:
         _process_paste(article_id)

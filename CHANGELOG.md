@@ -15,6 +15,10 @@ All notable changes to MuckScraper are documented here.
   headline; if it looks like a different article it is held, and the article
   stays as it was, until an admin approves or discards it. The article page
   shows who pasted the text. It is never shown to signed-out visitors.
+  Ad labels, newsletter boxes, share buttons and photo captions that come along
+  with the copied text are left out (the article page lists what was), and the
+  byline is filled in from a "By ..." line or the closing credits
+  ("Reporting by ...") when the feed gave none.
 
 ## [1.4.1] - 2026-12-23
 

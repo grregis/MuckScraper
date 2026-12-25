@@ -572,13 +572,19 @@
             {% endif %}
         </div>
         {% endif %}
+        {% if can('scraper') and paste and paste.removed %}
+        <details class="paste-text">
+            <summary>Left out of the pasted text ({{ paste.removed | length }})</summary>
+            <ul>{% for line in paste.removed %}<li>{{ line }}</li>{% endfor %}</ul>
+        </details>
+        {% endif %}
         {% if can('scraper') and (is_pasted or article.scrape_status != 'success' or (article.content or '')|length < 500) %}
         <details class="paste-text">
             <summary>{{ 'Replace the pasted text' if is_pasted else 'Paste article text' }}</summary>
             <form method="POST" action="{{ url_for('admin.paste_article_text', article_id=article.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="back" value="{{ incoming_back() or '' }}">
-                <label for="paste-text-box">Open the article in your browser, copy its text and paste it here. Leave out menus, ads and related links. The text is checked against the headline, then the summaries of this article and its story are rewritten from it.</label>
+                <label for="paste-text-box">Open the article in your browser, copy its text and paste it here. Ad labels, newsletter boxes and photo captions are left out where they can be recognised, and the byline is read from the text. The text is checked against the headline, then the summaries of this article and its story are rewritten from it.</label>
                 <textarea id="paste-text-box" name="text" rows="10" required minlength="500" maxlength="200000"></textarea>
                 <button type="submit" class="btn">Save text</button>
             </form>

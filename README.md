@@ -146,6 +146,7 @@ muckscraper/
 │   ├── saved_settings.py           # Settings saved from the admin UI, overriding the environment
 │   ├── scraper.py                  # Scrape pipeline and fallback logic
 │   ├── pasted_text.py              # Article text pasted in by hand, checked against the headline
+│   ├── paste_cleanup.py            # Leaves page clutter out of pasted text and reads its byline
 │   ├── story_grouper.py            # Story clustering logic
 │   ├── recent_pool.py              # In-memory pool of the week's stories that new articles are matched against
 │   ├── summarizer.py               # Story and article summaries

@@ -170,10 +170,16 @@ def _save_record(article_id, record):
     db.session.commit()
 
 
-def submit(article, text, username):
-    """Record cleaned text for the article. Returns WAITING or HELD."""
+def submit(article, text, username, byline=None, removed=()):
+    """Record cleaned text for the article, with the byline found in it and
+    the lines left out as clutter. Returns WAITING or HELD."""
+    earlier = get_record(article.id) or {}
     share = headline_words_share(article.title, text)
-    record = {"state": WAITING, "text": text, "by": username, "at": datetime.utcnow().isoformat()}
+    record = {"state": WAITING, "text": text, "by": username, "at": datetime.utcnow().isoformat(),
+              "byline": byline, "removed": list(removed)}
+    # A byline an earlier paste put there goes with that paste.
+    if earlier.get("replaces_byline") or (article.author and earlier.get("byline") == article.author):
+        record["replaces_byline"] = True
     if share is not None and share < MIN_WORDS_SHARE:
         record.update(state=HELD, reason="Few of the headline's words appear in the text.")
     _save_record(article.id, record)
@@ -214,6 +220,9 @@ def _apply(article, record):
     # A person read this page, so the bad-scrape audit must not clear it (and
     # put the publisher on the blocklist).
     article.scrape_audited = True
+    # The publisher's feed or page is the better source when it named someone.
+    if not article.author or record.pop("replaces_byline", False):
+        article.author = record.get("byline")
     record["state"] = APPLIED
     _save_record(article.id, record)
 

@@ -283,3 +283,35 @@ def test_pasted_text_is_never_shown_signed_out(world):
         assert response.status_code == 200
         assert "Paragraph 3 says" not in response.get_data(as_text=True)
         assert "someone" not in response.get_data(as_text=True)
+
+
+# ── clutter and byline ──
+
+def test_paste_leaves_out_clutter_and_takes_the_byline(world):
+    client = _client(world, "scraper")
+    with patch(SM + "check_ollama_status", return_value=False):
+        client.post(f"/admin/paste-article/{world.blocked}",
+                    data={"text": f"By Jane Doe\n\nAdvertisement\n\n{TEXT}"})
+    with _all(_model()):
+        pt.finish_article(_get(world, world.blocked))
+    article = _get(world, world.blocked)
+    assert article.author == "Jane Doe" and article.content == pt.to_html(TEXT)
+    page = client.get(f"/article/{world.blocked}").get_data(as_text=True)
+    assert "By Jane Doe" in page and "Left out of the pasted text (1)" in page
+    assert "Left out of the pasted text" not in _client(world).get(f"/article/{world.blocked}").get_data(as_text=True)
+
+
+def test_byline_from_the_publisher_wins_and_a_new_paste_replaces_an_old_one(world):
+    def paste(article_id, byline):
+        pt.submit(_get(world, article_id), TEXT, "someone", byline)
+        with _all(_model()):
+            pt.finish_article(_get(world, article_id))
+        return _get(world, article_id).author
+
+    assert paste(world.blocked, "Wrong Person") == "Wrong Person"
+    pt.submit(_get(world, world.blocked), TEXT, "someone", "Never Applied")
+    assert paste(world.blocked, "Right Person") == "Right Person"
+    assert paste(world.blocked, None) is None
+    _get(world, world.lone).author = "Feed Author"
+    world.db.session.commit()
+    assert paste(world.lone, "Other Person") == "Feed Author"
