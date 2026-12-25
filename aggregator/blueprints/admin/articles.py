@@ -1,6 +1,6 @@
 import logging
 from datetime import datetime, timedelta
-from flask import render_template, request, redirect, url_for, jsonify
+from flask import flash, render_template, request, redirect, url_for, jsonify
 from flask_login import current_user
 from aggregator.permissions import ROLE_ADMIN, ROLE_SCRAPER, public_or_login, role_required
 from sqlalchemy import case, func, or_
@@ -13,7 +13,7 @@ from news_fetcher.llm_client import TIER_QUALITY
 
 from . import admin, MANUAL_FETCH_STATUS_KEY, SCRAPE_STATUS_FILTERS
 from ._shared import _load_json_setting, _save_json_setting, fetch_presets, story_bias_totals, redirect_to_articles, apply_scrape_result
-from ._tasks import _start_bulk_task
+from ._tasks import _start_bulk_task, launch_ai_task
 
 logger = logging.getLogger(__name__)
 
@@ -300,6 +300,33 @@ def summarize_article_route(article_id):
     except Exception as e:
         logger.error(f"Article summarization error: {e}")
     return redirect(url_for("public.view_article", article_id=article_id))
+
+
+@admin.route("/paste-article/<int:article_id>", methods=["POST"])
+@role_required(ROLE_SCRAPER)
+def paste_article_text(article_id):
+    """Article text a person copied from their own browser (pasted_text.py)."""
+    from news_fetcher import pasted_text
+    from news_fetcher.summarizer import check_ollama_status
+
+    article = Article.query.get_or_404(article_id)
+    params = {"article_id": article_id}
+    if request.form.get("back"):
+        params["back"] = request.form["back"]   # validated where it is used (navigation.safe_back)
+    text = pasted_text.clean_paste(request.form.get("text"))
+    problem = pasted_text.paste_problem(text)
+    if problem:
+        flash(problem, "error")
+        return redirect(url_for("public.view_article", **params))
+
+    pasted_text.save_paste(article, text)
+    db.session.commit()
+    if not check_ollama_status(TIER_QUALITY):
+        flash("Text saved. The AI model is offline, so the summaries will be written on the next run.", "success")
+    else:
+        launch_ai_task("pasted_text", article_id)
+        flash("Text saved. Writing the summaries now; this page reloads when they are done.", "success")
+    return redirect(url_for("public.view_article", **params))
 
 
 @admin.route("/rerank-outlet/<int:outlet_id>", methods=["POST"])

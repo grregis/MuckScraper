@@ -316,6 +316,24 @@
             box-shadow: var(--shadow);
         }
 
+        .paste-text { margin-top: 24px; }
+        .paste-text summary { cursor: pointer; font-weight: 700; color: var(--accent-text); }
+        .paste-text label { display: block; margin: 12px 0; font-size: var(--fs-meta); line-height: 1.5; color: var(--text-muted); }
+        .paste-text textarea {
+            display: block;
+            width: 100%;
+            margin-bottom: 12px;
+            padding: 12px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--bg);
+            color: var(--text);
+            font: inherit;
+            font-size: 16px; /* below 16px, iOS zooms the page on focus */
+            line-height: 1.5;
+            resize: vertical;
+        }
+
         .source-link {
             margin-top: 48px;
             padding-top: 32px;
@@ -365,6 +383,7 @@
 
 <div class="container">
     <div class="article-card">
+        {% include '_flashes.html' %}
         <div id="ai-task-status" style="display:none; margin-bottom:20px; padding:12px 14px; border-radius:12px; border:1px solid var(--border); background:rgba(0,0,0,0.03); color:var(--text-muted); font-size:13px;"></div>
 
         <div class="article-meta">
@@ -425,7 +444,9 @@
             <div class="scrape-panel-header">
                 <span class="scrape-label">Scrape Telemetry</span>
                 <span class="scrape-chip scrape-{{ scrape_status }}">
-                    {% if scrape_status == 'success' %}
+                    {% if article.scrape_method in ('pasted', 'pasted_pending') %}
+                        Pasted
+                    {% elif scrape_status == 'success' %}
                         Scrape OK
                     {% elif scrape_status == 'fallback' %}
                         Fallback Used
@@ -517,6 +538,23 @@
                 <button type="submit" class="btn" style="background: var(--bg); color: var(--accent-text); border: 1px solid var(--accent);">Rate Bias</button>
             </form>
         </div>
+        {% endif %}
+
+        {#- Text a person copied from their own browser, for articles the
+            publisher blocks. Offered when we don't have the full text, or to
+            replace an earlier paste. -#}
+        {% set is_pasted = article.scrape_method in ('pasted', 'pasted_pending') %}
+        {% if can('scraper') and (is_pasted or article.scrape_status != 'success' or (article.content or '')|length < 500) %}
+        <details class="paste-text">
+            <summary>{{ 'Replace the pasted text' if is_pasted else 'Paste article text' }}</summary>
+            <form method="POST" action="{{ url_for('admin.paste_article_text', article_id=article.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="back" value="{{ incoming_back() or '' }}">
+                <label for="paste-text-box">Open the article in your browser, copy its text and paste it here. Leave out menus, ads and related links. The summaries of this article and its story are then rewritten from it.</label>
+                <textarea id="paste-text-box" name="text" rows="10" required minlength="500" maxlength="200000"></textarea>
+                <button type="submit" class="btn">Save text</button>
+            </form>
+        </details>
         {% endif %}
 
         <div class="source-link">
@@ -632,6 +670,23 @@
 
 </script>
 
+
+{% if can('scraper') and article.scrape_method == 'pasted_pending' %}
+<script>
+    // Pasted text being processed: follow it, and reload when it is done.
+    fetch(aiTaskStatusUrl('pasted_text', {{ article.id }}))
+        .then(response => response.json())
+        .then(status => {
+            if (status.status === 'running') {
+                renderAiTaskStatus({message: 'Writing the summaries from the pasted text...'});
+                pollAiTask('pasted_text', {{ article.id }}, null);
+            } else {
+                renderAiTaskStatus({message: 'Pasted text saved. Its summaries will be written on the next run.'});
+            }
+        })
+        .catch(() => {});
+</script>
+{% endif %}
 <script src="{{ url_for('static', filename='js/local_time.js') }}" data-timezone="{{ config['DISPLAY_TIMEZONE'] }}"></script>
 {% if current_user.is_authenticated %}<script src="{{ url_for('static', filename='js/reads.js') }}" data-read-url="{{ url_for('reading.toggle_read', kind='KIND', item_id=0) }}"></script>{% endif %}
 {% endblock %}

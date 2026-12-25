@@ -104,6 +104,9 @@ def reconcile_orphaned_task_statuses():
     return reconciled
 
 
+AI_TASK_TYPES = {"story_summary", "story_deep_report", "article_summary", "pasted_text"}
+
+
 def _ai_task_status_key(task_type, resource_id):
     return f"ai_task_status_v1:{task_type}:{resource_id}"
 
@@ -113,6 +116,7 @@ def _ai_task_default_message(task_type):
         "story_summary": "Story summary has not been started in this app session yet.",
         "story_deep_report": "Story analysis has not been started in this app session yet.",
         "article_summary": "Article summary has not been started in this app session yet.",
+        "pasted_text": "The pasted text has not been processed yet.",
     }
     return messages.get(task_type, "AI task has not been started in this app session yet.")
 
@@ -181,6 +185,12 @@ def _run_ai_task(app, task_type, resource_id):
                 article.summary = summary
                 db.session.commit()
                 message = "Article summary completed successfully."
+            elif task_type == "pasted_text":
+                from news_fetcher.pasted_text import finish_article
+                if not finish_article(Article.query.get_or_404(resource_id)):
+                    raise RuntimeError("The text is saved, but not every summary could be written. "
+                                       "The next run will try again.")
+                message = "The summaries now use the pasted text."
             else:
                 raise RuntimeError(f"Unknown AI task type: {task_type}")
 
@@ -291,6 +301,26 @@ def bulk_task_status(action):
     return jsonify(_bulk_task_status_payload(action))
 
 
+def launch_ai_task(task_type, resource_id):
+    """Start an AI task in the background. False when it is already running."""
+    claimed = _try_claim_task_status(
+        _ai_task_status_key(task_type, resource_id),
+        {
+            "task_type": task_type,
+            "resource_id": resource_id,
+            "status": "running",
+            "started_at": datetime.utcnow().isoformat(),
+            "finished_at": None,
+            "message": "AI task is running.",
+        },
+    )
+    if not claimed:
+        return False
+    app = current_app._get_current_object()
+    threading.Thread(target=_run_ai_task, args=(app, task_type, resource_id), daemon=True).start()
+    return True
+
+
 @admin.route("/ai-task/start", methods=["POST"])
 @role_required(ROLE_SCRAPER)
 def start_ai_task():
@@ -306,37 +336,17 @@ def start_ai_task():
             "message": "Invalid resource id.",
         }), 400
 
-    if task_type not in {"story_summary", "story_deep_report", "article_summary"}:
+    if task_type not in AI_TASK_TYPES:
         return jsonify({
             "started": False,
             "message": "Invalid AI task type.",
         }), 400
 
-    started_at = datetime.utcnow().isoformat()
-    claimed = _try_claim_task_status(
-        _ai_task_status_key(task_type, resource_id),
-        {
-            "task_type": task_type,
-            "resource_id": resource_id,
-            "status": "running",
-            "started_at": started_at,
-            "finished_at": None,
-            "message": "AI task is running.",
-        },
-    )
-    if not claimed:
+    if not launch_ai_task(task_type, resource_id):
         return jsonify({
             "started": False,
             "status": _ai_task_status_payload(task_type, resource_id),
         }), 409
-
-    app = current_app._get_current_object()
-    thread = threading.Thread(
-        target=_run_ai_task,
-        args=(app, task_type, resource_id),
-        daemon=True,
-    )
-    thread.start()
 
     return jsonify({
         "started": True,
@@ -347,7 +357,7 @@ def start_ai_task():
 @admin.route("/ai-task-status/<task_type>/<int:resource_id>")
 @role_required(ROLE_SCRAPER)
 def ai_task_status(task_type, resource_id):
-    if task_type not in {"story_summary", "story_deep_report", "article_summary"}:
+    if task_type not in AI_TASK_TYPES:
         return jsonify({
             "status": "error",
             "message": "Invalid AI task type.",

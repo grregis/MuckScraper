@@ -129,6 +129,11 @@ def redirect_to_articles(label=None, scrape_status=None):
 
 
 def apply_scrape_result(article, result):
+    from news_fetcher.pasted_text import is_pasted
+    # The scrape falls back to the stored text, so anything short of a full
+    # read would relabel pasted text as the publisher's excerpt.
+    if is_pasted(article) and result.status != "success":
+        return
     article.scrape_status = result.status
     article.scrape_method = result.method
     article.scrape_failure_reason = result.failure_reason

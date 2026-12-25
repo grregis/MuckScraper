@@ -4,6 +4,16 @@ All notable changes to MuckScraper are documented here.
  
 ---
 
+## [Unreleased]
+
+### Added
+- **Paste article text.** When a publisher blocks MuckScraper from reading an
+  article, open it in your own browser, copy the text and paste it on the
+  article page (scraper role and up). The article's summary and analysis and
+  its story's summary and report are rewritten from it, at once when the model
+  is up, otherwise on the next run. The pasted text itself is never shown to
+  signed-out visitors.
+
 ## [1.4.1] - 2026-12-23
 
 ### Security

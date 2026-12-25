@@ -342,6 +342,9 @@ def should_try_variant_urls(url=None, http_status=None, failure_reason=None):
 
 def should_auto_rescrape_article(article, minimum_content_length=500):
     """Return True when this article is a good candidate for bulk auto-rescrape."""
+    from news_fetcher.pasted_text import is_pasted
+    if is_pasted(article):
+        return False
     status = (getattr(article, "scrape_status", None) or "pending").lower()
     content = getattr(article, "content", None) or ""
     content_length = len(_clean_text(re.sub(r"<[^<>]+>", " ", content)))

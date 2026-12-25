@@ -10,6 +10,7 @@ from aggregator.models import AppSetting, PipelineSchedule, ScheduledFetch
 from news_fetcher.fetch_and_store_articles import fetch_and_store_articles, process_current_edition, analyze_all_recent_stories, review_ambiguous_grouping_matches, sync_allsides_ratings, publish_edition, retry_unrated_outlets, clear_stale_single_article_headlines
 from news_fetcher.headline_generator import generate_headlines_for_stale_stories
 from news_fetcher.copy_detector import mark_recent_copies
+from news_fetcher.pasted_text import finish_pasted_articles
 from news_fetcher.opinion_linker import link_opinion_and_write_roundups
 from news_fetcher.rss_fetcher import (
     fetch_and_store_rss,
@@ -844,6 +845,17 @@ def _notify_fetch_report(report_payload):
         logging.warning(f"  [n8n] Fetch report webhook failed ({e}) — continuing normally")
 
 
+def _finish_pasted_articles_step(run_metrics):
+    """Summaries for article text pasted while the model was off."""
+    try:
+        run_metrics["steps"]["pasted_articles"] = finish_pasted_articles()
+    except Exception as e:
+        db.session.rollback()
+        logging.error(f"Error finishing pasted articles: {e}")
+        run_metrics["status"] = "partial_error"
+        run_metrics["steps"]["pasted_articles"] = {"status": "error", "reason": str(e)}
+
+
 def run_all_fetches(run_full_pipeline=True):
     logging.info("=== Starting scheduled fetch run ===")
     with app.app_context():
@@ -1088,6 +1100,9 @@ def run_all_fetches(run_full_pipeline=True):
                 run_metrics["status"] = "partial_error"
                 run_metrics["steps"]["publish_edition"] = {"status": "error", "reason": str(e)}
 
+            # Before the edition's summaries and the export, so both use the text.
+            _finish_pasted_articles_step(run_metrics)
+
             logging.info("--- Processing current edition content ---")
             _check_ollama_status_for_report(ollama_state, "before_process_current_edition")
             try:
@@ -1154,6 +1169,7 @@ def run_all_fetches(run_full_pipeline=True):
             run_metrics["steps"]["opinion_roundups"] = {"status": "skipped", "reason": "fetch_only_run"}
             run_metrics["steps"]["daily_horoscope"] = {"status": "skipped", "reason": "fetch_only_run"}
             run_metrics["steps"]["static_export"] = {"status": "skipped", "reason": "fetch_only_run"}
+            _finish_pasted_articles_step(run_metrics)
 
         # Opt-in (ANALYZE_ALL_STORIES / Settings > LLM providers): summaries and
         # analyses for every story with new articles, not only edition stories.
