@@ -124,7 +124,7 @@ muckscraper/
 │   └── templates/                  # Jinja templates
 ├── docker_restart_proxy/           # Small service that lets the admin UI restart containers (and the MCP server read logs)
 ├── mcp_server/                     # Optional read-only MCP server for AI assistants (docs/MCP.md)
-├── docs/                           # Longer guides (MCP.md, OIDC.md)
+├── docs/                           # Longer guides (MCP.md, OIDC.md, SAVED_SECRETS.md)
 ├── migrations/                     # Alembic migration files
 ├── news_fetcher/
 │   ├── Dockerfile                  # Scheduler image
@@ -145,6 +145,7 @@ muckscraper/
 │   ├── byline_backfill.py          # Fills in bylines of articles stored before bylines were recorded
 │   ├── saved_settings.py           # Settings saved from the admin UI, overriding the environment
 │   ├── scraper.py                  # Scrape pipeline and fallback logic
+│   ├── pasted_text.py              # Article text pasted in by hand, checked against the headline
 │   ├── story_grouper.py            # Story clustering logic
 │   ├── recent_pool.py              # In-memory pool of the week's stories that new articles are matched against
 │   ├── summarizer.py               # Story and article summaries
@@ -328,6 +329,7 @@ An optional, read-only [MCP](https://modelcontextprotocol.io) server lets an AI 
 - Full article scraping during ingestion
 - Multi-step scrape fallback pipeline
 - Scrape telemetry stored per article
+- Paste article text: when a publisher blocks MuckScraper, read the article in your own browser and paste its text on the article page; the article's and its story's summaries are rewritten from it. Text that doesn't look like the right article is held until an admin approves it, and pasted text is never shown to signed-out visitors
 - Bad-scrape auditing and status-aware retries
 - Domain and URL cooldown behavior for repeated failures
 - Admin monitoring for scrape outcomes and blocklist behavior
