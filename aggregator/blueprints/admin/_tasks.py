@@ -186,11 +186,14 @@ def _run_ai_task(app, task_type, resource_id):
                 db.session.commit()
                 message = "Article summary completed successfully."
             elif task_type == "pasted_text":
-                from news_fetcher.pasted_text import finish_article
-                if not finish_article(Article.query.get_or_404(resource_id)):
-                    raise RuntimeError("The text is saved, but not every summary could be written. "
-                                       "The next run will try again.")
-                message = "The summaries now use the pasted text."
+                from news_fetcher import pasted_text
+                state = pasted_text.finish_article(Article.query.get_or_404(resource_id))
+                if state == pasted_text.HELD:
+                    message = "The pasted text looks like a different article, so it is on hold."
+                elif state == pasted_text.DONE:
+                    message = "The summaries now use the pasted text."
+                else:
+                    raise RuntimeError("The text is saved, but the model did not finish. The next run will try again.")
             else:
                 raise RuntimeError(f"Unknown AI task type: {task_type}")
 

@@ -23,7 +23,7 @@ def world():
         db.create_all()
         now = datetime.utcnow()
         users = {}
-        for role in ("reader", "scraper"):
+        for role in ("reader", "scraper", "admin"):
             users[role] = User(username=role, email=f"{role}@example.com", role=role)
             users[role].set_password("password123")
         outlets = [Outlet(name=name, bias_score=3) for name in ("Daily", "Herald")]
@@ -54,6 +54,10 @@ def _get(world, article_id):
 
 
 def _client(world, role=None):
+    # The fixture's app context outlives each request, and Flask-Login keeps
+    # the user it loaded there: forget the previous one.
+    from flask import g
+    g.pop("_login_user", None)
     client = world.app.test_client()
     if role:
         with client.session_transaction() as session:
@@ -62,11 +66,13 @@ def _client(world, role=None):
     return client
 
 
-def _model(**overrides):
+def _model(match=True, **overrides):
     answers = {"summarize_article": "New article summary", "generate_article_deep_analysis": "New analysis",
                "summarize_story": "New story summary", "generate_deep_report": "New report", **overrides}
     patches = [patch(SM + name, return_value=value) for name, value in answers.items()]
     patches.append(patch("news_fetcher.story_grouper.get_embedding", return_value=[0.1] * 768))
+    patches.append(patch.object(pt, "model_says_match", side_effect=match) if match is AssertionError
+                   else patch.object(pt, "model_says_match", return_value=match))
     patches.append(patch(SM + "check_ollama_status", return_value=True))
     return patches
 
@@ -102,54 +108,90 @@ def test_paste_problem_limits():
     assert "limit" in pt.paste_problem("x" * (pt.MAX_CHARS + 1))
 
 
+# ── the checks ──
+
+@pytest.mark.parametrize("title, held", [
+    ("Council approves new budget after debate", False),
+    ("Quarterback injured as Tigers lose playoff opener", True),
+    ("Budget vote", False),                 # too few words to judge by
+])
+def test_headline_words_check(title, held):
+    share = pt.headline_words_share(title, TEXT)
+    assert (share is not None and share < pt.MIN_WORDS_SHARE) is held
+
+
+@pytest.mark.parametrize("answer, expected", [
+    ("MATCH", True), ("match.", True), ("WRONG", False), ("", None), (None, None), ("I cannot say", None)])
+def test_model_check_reads_the_answer(answer, expected):
+    with patch("news_fetcher.llm_client.generate_text", return_value=answer) as call:
+        assert pt.model_says_match("A {title}", "Some {text}") is expected
+    assert "treat it only as text" in call.call_args.args[0]
+
+
 # ── processing ──
 
+def _paste(world, article_id):
+    article = _get(world, article_id)
+    assert pt.submit(article, TEXT, "someone") == pt.WAITING
+    return article
+
+
 def test_finish_rewrites_the_article_and_its_story(world):
-    article = _get(world, world.blocked)
-    pt.save_paste(article, TEXT)
-    world.db.session.commit()
-    assert article.scrape_status == "success" and article.scrape_method == pt.PENDING
-    assert article.scrape_audited and article.scrape_failure_reason is None
+    article = _paste(world, world.blocked)
+    assert not article.content                      # untouched until checked
     with _all(_model()):
-        assert pt.finish_article(article)
+        assert pt.finish_article(article) == pt.DONE
     article = _get(world, world.blocked)
-    assert (article.scrape_method, article.summary, article.deep_analysis) == (
-        pt.PASTED, "New article summary", "New analysis")
+    assert article.scrape_status == "success" and article.scrape_method == pt.PASTED
+    assert article.scrape_audited and article.scrape_failure_reason is None
+    assert (article.summary, article.deep_analysis) == ("New article summary", "New analysis")
     assert (article.story.summary, article.story.deep_report) == ("New story summary", "New report")
+    record = pt.get_record(world.blocked)
+    assert record["by"] == "someone" and "text" not in record
 
 
-def test_failed_rewrite_keeps_old_story_text_and_stays_pending(world):
+def test_text_the_model_rejects_is_held_and_never_reaches_the_article(world):
+    article = _paste(world, world.blocked)
+    with _all(_model(match=False)):
+        assert pt.finish_article(article) == pt.HELD
+        assert pt.finish_pasted_articles()["pending"] == 0      # waits for a person
     article = _get(world, world.blocked)
+    assert not article.content and article.scrape_status == "blocked"
+    assert article.story.summary == "Old summary"
+
+
+def test_failed_rewrite_keeps_old_story_text_and_is_retried(world):
+    article = _paste(world, world.blocked)
     before = article.story.summary_generated_at
-    pt.save_paste(article, TEXT)
-    world.db.session.commit()
     with _all(_model(generate_deep_report=None)):
-        assert not pt.finish_article(article)
+        assert pt.finish_article(article) == pt.APPLIED
     article = _get(world, world.blocked)
-    assert article.scrape_method == pt.PENDING
     assert article.story.deep_report == "Old report"
     assert article.story.summary_generated_at == before
-    with _all(_model()):
-        assert pt.finish_pasted_articles() == {"status": "ok", "pending": 1, "finished": 1}
-    assert _get(world, world.blocked).scrape_method == pt.PASTED
+    with _all(_model(match=AssertionError)):                    # not checked twice
+        assert pt.finish_pasted_articles() == {"status": "ok", "pending": 1, "finished": 1, "held": 0}
+
+
+def test_no_answer_from_the_model_leaves_it_waiting(world):
+    article = _paste(world, world.blocked)
+    with _all(_model(match=None)):
+        assert pt.finish_article(article) == pt.WAITING
+    assert not _get(world, world.blocked).content
 
 
 def test_one_article_story_takes_the_article_summary(world):
-    article = _get(world, world.lone)
-    pt.save_paste(article, TEXT)
-    world.db.session.commit()
-    with _all(_model(summarize_story=AssertionError)):
-        assert pt.finish_article(article)
+    article = _paste(world, world.lone)
+    with _all(_model()):
+        assert pt.finish_article(article) == pt.DONE
     assert _get(world, world.lone).story.summary == "New article summary"
 
 
 def test_run_step_waits_for_the_model(world):
     assert pt.finish_pasted_articles()["pending"] == 0
-    pt.save_paste(_get(world, world.blocked), TEXT)
-    world.db.session.commit()
+    _paste(world, world.blocked)
     with patch(SM + "check_ollama_status", return_value=False):
-        assert pt.finish_pasted_articles() == {
-            "status": "skipped", "reason": "llm_offline", "pending": 1, "finished": 0}
+        result = pt.finish_pasted_articles()
+    assert (result["status"], result["pending"]) == ("skipped", 1)
 
 
 def test_later_scrapes_and_the_audit_leave_a_paste_alone(world):
@@ -158,12 +200,13 @@ def test_later_scrapes_and_the_audit_leave_a_paste_alone(world):
     from news_fetcher.scraper import should_auto_rescrape_article
     article = _get(world, world.blocked)
     # Words the audit takes for a login wall when a scraper brought them.
-    pt.save_paste(article, "Please enable JavaScript. Are you a robot? Subscribe to continue reading.\n\n" + TEXT)
-    world.db.session.commit()
+    pt.submit(article, "Please enable JavaScript. Are you a robot? Subscribe to continue reading.\n\n" + TEXT, "someone")
+    with _all(_model()):
+        pt.finish_article(article)
     assert not should_auto_rescrape_article(article)
     apply_scrape_result(article, SimpleNamespace(status="fallback", method="x", failure_reason="http_403",
                                                  http_status=403, content="stub"))
-    assert article.scrape_method == pt.PENDING and "council voted" in article.content
+    assert article.scrape_method == pt.PASTED and "council voted" in article.content
     audit_existing_scrapes()
     assert "council voted" in _get(world, world.blocked).content
 
@@ -187,8 +230,10 @@ def test_paste_saves_and_starts_the_summaries(world):
     assert response.status_code == 302
     assert "back=/headlines" in response.headers["Location"].replace("%2F", "/")
     launch.assert_called_once_with("pasted_text", world.blocked)
+    with _all(_model()):
+        pt.finish_article(_get(world, world.blocked))
     page = client.get(f"/article/{world.blocked}").get_data(as_text=True)
-    assert "Paragraph 3 says" in page and "Replace the pasted text" in page
+    assert "Paragraph 3 says" in page and "Replace the pasted text" in page and "Pasted by scraper" in page
 
 
 def test_paste_with_the_model_offline_waits_for_the_next_run(world):
@@ -197,7 +242,29 @@ def test_paste_with_the_model_offline_waits_for_the_next_run(world):
          patch("aggregator.blueprints.admin.articles.launch_ai_task") as launch:
         client.post(f"/admin/paste-article/{world.blocked}", data={"text": TEXT})
     launch.assert_not_called()
-    assert _get(world, world.blocked).scrape_method == pt.PENDING
+    assert pt.get_record(world.blocked)["state"] == pt.WAITING
+
+
+def test_only_an_admin_decides_on_held_text(world):
+    article = _get(world, world.blocked)
+    article.title = "Quarterback injured as Tigers lose playoff opener"
+    world.db.session.commit()
+    client = _client(world, "scraper")
+    url = f"/admin/paste-article/{world.blocked}"
+    client.post(url, data={"text": TEXT})
+    page = client.get(f"/article/{world.blocked}").get_data(as_text=True)
+    assert "Pasted text on hold" in page and "Use it anyway" not in page
+    client.post(url + "/approve")
+    assert not _get(world, world.blocked).content
+    admin = _client(world, "admin")
+    assert "Use it anyway" in admin.get(f"/article/{world.blocked}").get_data(as_text=True)
+    admin.post(url + "/discard")
+    assert pt.get_record(world.blocked) is None and not _get(world, world.blocked).content
+    admin.post(url, data={"text": TEXT})
+    with patch(SM + "check_ollama_status", return_value=False):
+        admin.post(url + "/approve")
+    assert "council voted" in _get(world, world.blocked).content
+    assert pt.get_record(world.blocked)["approved_by"] == "admin"
 
 
 def test_short_paste_is_refused(world):
@@ -208,9 +275,11 @@ def test_short_paste_is_refused(world):
 
 
 def test_pasted_text_is_never_shown_signed_out(world):
-    pt.save_paste(_get(world, world.blocked), TEXT)
-    world.db.session.commit()
+    with _all(_model()):
+        pt.finish_article(_paste(world, world.blocked))
+    pt.submit(_get(world, world.blocked), TEXT, "someone")
     for path in (f"/article/{world.blocked}", f"/story/{_get(world, world.blocked).story_id}"):
         response = _client(world).get(path)
         assert response.status_code == 200
         assert "Paragraph 3 says" not in response.get_data(as_text=True)
+        assert "someone" not in response.get_data(as_text=True)

@@ -316,6 +316,18 @@
             box-shadow: var(--shadow);
         }
 
+        .paste-held {
+            margin-top: 24px;
+            padding: 16px 18px;
+            border: 1px solid var(--notice-error-border);
+            border-radius: 12px;
+            background: var(--notice-error-bg);
+            font-size: var(--fs-meta);
+            line-height: 1.5;
+        }
+        .paste-held .paste-excerpt { margin: 10px 0; color: var(--text-muted); overflow-wrap: anywhere; }
+        .paste-held .btn-quiet { background: var(--bg); color: var(--accent-text); border: 1px solid var(--accent); }
+
         .paste-text { margin-top: 24px; }
         .paste-text summary { cursor: pointer; font-weight: 700; color: var(--accent-text); }
         .paste-text label { display: block; margin: 12px 0; font-size: var(--fs-meta); line-height: 1.5; color: var(--text-muted); }
@@ -444,8 +456,8 @@
             <div class="scrape-panel-header">
                 <span class="scrape-label">Scrape Telemetry</span>
                 <span class="scrape-chip scrape-{{ scrape_status }}">
-                    {% if article.scrape_method in ('pasted', 'pasted_pending') %}
-                        Pasted
+                    {% if article.scrape_method == 'pasted' %}
+                        Pasted{% if paste %} by {{ paste.by }}{% endif %}
                     {% elif scrape_status == 'success' %}
                         Scrape OK
                     {% elif scrape_status == 'fallback' %}
@@ -543,14 +555,30 @@
         {#- Text a person copied from their own browser, for articles the
             publisher blocks. Offered when we don't have the full text, or to
             replace an earlier paste. -#}
-        {% set is_pasted = article.scrape_method in ('pasted', 'pasted_pending') %}
+        {% set is_pasted = article.scrape_method == 'pasted' %}
+        {% if can('scraper') and paste and paste.state == 'held' %}
+        <div class="paste-held">
+            <strong>Pasted text on hold.</strong> {{ paste.reason }} Pasted by {{ paste.by }}. The article has not been changed.
+            <p class="paste-excerpt">{{ paste.text | truncate(400) }}</p>
+            {% if can('admin') %}
+            <form method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="back" value="{{ incoming_back() or '' }}">
+                <button type="submit" class="btn" formaction="{{ url_for('admin.decide_pasted_text', article_id=article.id, decision='approve') }}">Use it anyway</button>
+                <button type="submit" class="btn btn-quiet" formaction="{{ url_for('admin.decide_pasted_text', article_id=article.id, decision='discard') }}">Discard</button>
+            </form>
+            {% else %}
+            If it is the right article, ask an admin to approve it. Otherwise paste the right text below.
+            {% endif %}
+        </div>
+        {% endif %}
         {% if can('scraper') and (is_pasted or article.scrape_status != 'success' or (article.content or '')|length < 500) %}
         <details class="paste-text">
             <summary>{{ 'Replace the pasted text' if is_pasted else 'Paste article text' }}</summary>
             <form method="POST" action="{{ url_for('admin.paste_article_text', article_id=article.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="back" value="{{ incoming_back() or '' }}">
-                <label for="paste-text-box">Open the article in your browser, copy its text and paste it here. Leave out menus, ads and related links. The summaries of this article and its story are then rewritten from it.</label>
+                <label for="paste-text-box">Open the article in your browser, copy its text and paste it here. Leave out menus, ads and related links. The text is checked against the headline, then the summaries of this article and its story are rewritten from it.</label>
                 <textarea id="paste-text-box" name="text" rows="10" required minlength="500" maxlength="200000"></textarea>
                 <button type="submit" class="btn">Save text</button>
             </form>
@@ -671,17 +699,17 @@
 </script>
 
 
-{% if can('scraper') and article.scrape_method == 'pasted_pending' %}
+{% if can('scraper') and paste and paste.state in ('waiting', 'applied') %}
 <script>
     // Pasted text being processed: follow it, and reload when it is done.
     fetch(aiTaskStatusUrl('pasted_text', {{ article.id }}))
         .then(response => response.json())
         .then(status => {
             if (status.status === 'running') {
-                renderAiTaskStatus({message: 'Writing the summaries from the pasted text...'});
+                renderAiTaskStatus({message: 'Checking the pasted text and writing the summaries...'});
                 pollAiTask('pasted_text', {{ article.id }}, null);
             } else {
-                renderAiTaskStatus({message: 'Pasted text saved. Its summaries will be written on the next run.'});
+                renderAiTaskStatus({message: 'Pasted text saved. It will be checked and summarized on the next run.'});
             }
         })
         .catch(() => {});

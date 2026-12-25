@@ -11,8 +11,10 @@ All notable changes to MuckScraper are documented here.
   article, open it in your own browser, copy the text and paste it on the
   article page (scraper role and up). The article's summary and analysis and
   its story's summary and report are rewritten from it, at once when the model
-  is up, otherwise on the next run. The pasted text itself is never shown to
-  signed-out visitors.
+  is up, otherwise on the next run. The text is first checked against the
+  headline; if it looks like a different article it is held, and the article
+  stays as it was, until an admin approves or discards it. The article page
+  shows who pasted the text. It is never shown to signed-out visitors.
 
 ## [1.4.1] - 2026-12-23
 

@@ -16,6 +16,7 @@ from aggregator.permissions import public_or_login, public_or_login_fragment, pu
 from aggregator.models import Article, Story, Topic, RawArticlePayload, Edition, EditionStory
 from aggregator.opinion import opinion_for_story, published_edition_opinion_cards, split_by_leaning
 from aggregator.story_view import apply_aggregator_filter, annotate_edition_story_flags
+from news_fetcher import pasted_text
 from news_fetcher.llm_client import check_llm_status as check_ollama_status, TIER_QUALITY
 
 logger = logging.getLogger(__name__)
@@ -258,6 +259,7 @@ def view_article(article_id):
         "article.html",
         article=article,
         ollama_online=ollama_online,
+        paste=pasted_text.get_record(article.id) if current_user.is_authenticated else None,
         read_item=reads.get(current_user.id, "article", article.id) if current_user.is_authenticated else None,
         topics=Topic.query.filter_by(is_active=True).order_by(Topic.sort_order).all(),
     )

@@ -302,31 +302,55 @@ def summarize_article_route(article_id):
     return redirect(url_for("public.view_article", article_id=article_id))
 
 
+def _article_page(article_id):
+    params = {"article_id": article_id}
+    if request.form.get("back"):
+        params["back"] = request.form["back"]   # validated where it is used (navigation.safe_back)
+    return redirect(url_for("public.view_article", **params))
+
+
+def _process_paste(article_id):
+    """Check the text and write the summaries now if the model is up."""
+    from news_fetcher.summarizer import check_ollama_status
+    if check_ollama_status(TIER_QUALITY):
+        launch_ai_task("pasted_text", article_id)
+        flash("Text saved. Checking it and writing the summaries now; this page reloads when that is done.", "success")
+    else:
+        flash("Text saved. The AI model is offline, so this will be finished on the next run.", "success")
+
+
 @admin.route("/paste-article/<int:article_id>", methods=["POST"])
 @role_required(ROLE_SCRAPER)
 def paste_article_text(article_id):
     """Article text a person copied from their own browser (pasted_text.py)."""
     from news_fetcher import pasted_text
-    from news_fetcher.summarizer import check_ollama_status
 
     article = Article.query.get_or_404(article_id)
-    params = {"article_id": article_id}
-    if request.form.get("back"):
-        params["back"] = request.form["back"]   # validated where it is used (navigation.safe_back)
     text = pasted_text.clean_paste(request.form.get("text"))
     problem = pasted_text.paste_problem(text)
     if problem:
         flash(problem, "error")
-        return redirect(url_for("public.view_article", **params))
-
-    pasted_text.save_paste(article, text)
-    db.session.commit()
-    if not check_ollama_status(TIER_QUALITY):
-        flash("Text saved. The AI model is offline, so the summaries will be written on the next run.", "success")
+    elif pasted_text.submit(article, text, current_user.username) == pasted_text.HELD:
+        flash("This doesn't look like the right article, so the text is on hold.", "error")
     else:
-        launch_ai_task("pasted_text", article_id)
-        flash("Text saved. Writing the summaries now; this page reloads when they are done.", "success")
-    return redirect(url_for("public.view_article", **params))
+        _process_paste(article_id)
+    return _article_page(article_id)
+
+
+@admin.route("/paste-article/<int:article_id>/<any(approve, discard):decision>", methods=["POST"])
+@role_required(ROLE_ADMIN)
+def decide_pasted_text(article_id, decision):
+    """Held text: use it anyway, or drop it. Admins only, so the person who
+    pasted it can't wave it through unless they are one."""
+    from news_fetcher import pasted_text
+
+    article = Article.query.get_or_404(article_id)
+    if decision == "approve":
+        if pasted_text.approve(article, current_user.username):
+            _process_paste(article_id)
+    elif pasted_text.discard(article_id):
+        flash("Pasted text discarded.", "success")
+    return _article_page(article_id)
 
 
 @admin.route("/rerank-outlet/<int:outlet_id>", methods=["POST"])
