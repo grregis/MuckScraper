@@ -37,6 +37,12 @@ ROUNDUP_URL_HINTS = (
 # some slugs ("up-first-newsltter-"), and other outlets' "picks-up-first-win"
 # slugs are news.
 NPR_UP_FIRST_SLUG = re.compile(r"/up-first-[a-z0-9-]*$")
+# NPR sometimes leaves "up-first" out of the slug (2026-12-21), so the
+# newsletter's headline form counts too, on npr.org only: a sentence, then
+# "And, <second story>". The comma is needed: "... oil changes pricier. And a
+# deal won't solve it" is a news story. Checked against all 158 newsletters
+# removed on 2026-12-20 (all match) and 3,452 other NPR articles (none do).
+NPR_UP_FIRST_TITLE = re.compile(r"[.?!]['\u2019\u201d\"]? And, ")
 
 LOW_VALUE_URL_HINTS = (
     "/video/",
@@ -351,8 +357,9 @@ def is_roundup_article(title=None, url=None):
     parsed = urlparse(url or "")
     parsed_path = parsed.path.lower()
     host = (parsed.hostname or "").lower()
-    if (host == "npr.org" or host.endswith(".npr.org")) and NPR_UP_FIRST_SLUG.search(parsed_path.rstrip("/")):
-        return True
+    if host == "npr.org" or host.endswith(".npr.org"):
+        if NPR_UP_FIRST_SLUG.search(parsed_path.rstrip("/")) or NPR_UP_FIRST_TITLE.search(normalized_title):
+            return True
     return any(hint in parsed_path for hint in ROUNDUP_URL_HINTS)
 
 

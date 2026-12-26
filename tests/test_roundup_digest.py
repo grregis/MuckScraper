@@ -36,6 +36,9 @@ class NprUpFirstNewsletterTests(unittest.TestCase):
          "https://www.npr.org/2026/12/08/g-s1-158048/up-first-newsltter-tiktok-trump-arch-scotus-nvra-kennedy-center-honors"),
         ("5 states hold primaries today. And, Spokane police arrest man",
          "https://www.npr.org/2026/08/04/g-s1-137277/up-first-newsetter-michigan-primaries-todd-blanche-spokane-wildfires-chuck-edwards"),
+        # No "up-first" in the slug: caught by its headline.
+        ("GOP-led Congress tackles its last priorities. And, Israel's protests turn violent",
+         "https://www.npr.org/2026/12/21/g-s1-160662/gop-led-congress-tackles-its-last-priorities-and-israels-protests-turn-violent"),
     ]
     KEEP = [
         "https://www.reuters.com/world/china/openai-sets-up-first-mainland-china-subsidiary-2026-12-11/",
@@ -53,6 +56,14 @@ class NprUpFirstNewsletterTests(unittest.TestCase):
     def test_news_kept(self):
         for url in self.KEEP:
             self.assertFalse(is_roundup_article("A news headline", url), url)
+
+    def test_newsletter_headline_needs_the_comma_and_npr(self):
+        self.assertFalse(is_roundup_article(
+            "The war with Iran is making oil changes pricier. And a deal won't solve it",
+            "https://www.npr.org/2026/05/01/nx-s1-5700001/iran-war-oil-changes"))
+        self.assertFalse(is_roundup_article(
+            "Congress tackles its last priorities. And, protests turn violent",
+            "https://example.com/news/x"))
 
 
 if __name__ == "__main__":

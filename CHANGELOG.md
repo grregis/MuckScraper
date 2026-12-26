@@ -25,6 +25,9 @@ All notable changes to MuckScraper are documented here.
   the database from Admin Tools while a summary or byline backfill is running
   is refused with the usual warning (and "Restart Anyway"), instead of cutting
   the backfill off.
+- **NPR's "Up First" newsletter no longer slips in as news** when NPR leaves
+  "up-first" out of its web address; its headline form ("X. And, Y") is
+  recognised too, on npr.org only.
 
 ## [1.4.1] - 2026-12-23
 
