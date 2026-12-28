@@ -27,6 +27,7 @@ PROVIDER_LABELS = {
     "gemini": "Gemini",
     "groq": "Groq",
     "openrouter": "OpenRouter",
+    "trustedrouter": "TrustedRouter",
 }
 
 # Which tier each kind of pipeline work uses. Mirrors the generate_text()

@@ -2,8 +2,8 @@
 #
 # Thin dispatch layer so the rest of the pipeline doesn't care whether the
 # backend is a home Ollama box, Gemini, Anthropic, or any OpenAI-compatible
-# endpoint (Groq, OpenRouter, and through OpenRouter's base URL anything else
-# speaking that API). Selected independently for text generation and embeddings via
+# endpoint (Groq, OpenRouter, TrustedRouter, and through OpenRouter's base URL
+# anything else speaking that API). Selected independently for text generation and embeddings via
 # LLM_PROVIDER / EMBEDDING_PROVIDER so either can be flipped back to "ollama"
 # with no code changes once Ollama is reachable again.
 #
@@ -110,6 +110,11 @@ OPENROUTER_HOST = os.environ.get("OPENROUTER_HOST", "https://openrouter.ai/api/v
 OPENROUTER_SITE_URL = os.environ.get("OPENROUTER_SITE_URL", "")
 OPENROUTER_APP_NAME = os.environ.get("OPENROUTER_APP_NAME", "")
 
+TRUSTEDROUTER_API_KEY = os.environ.get("TRUSTEDROUTER_API_KEY", "")
+TRUSTEDROUTER_MODEL = os.environ.get("TRUSTEDROUTER_MODEL", "")
+TRUSTEDROUTER_FAST_MODEL = os.environ.get("TRUSTEDROUTER_FAST_MODEL", "") or TRUSTEDROUTER_MODEL
+TRUSTEDROUTER_HOST = os.environ.get("TRUSTEDROUTER_HOST", "https://api.trustedrouter.com/v1")
+
 
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 # No default model, for the same reason as GROQ_MODEL: a baked-in name goes
@@ -138,8 +143,9 @@ OVERRIDABLE_SETTINGS = (
     "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_FAST_MODEL",
     "GROQ_API_KEY", "GROQ_MODEL", "GROQ_FAST_MODEL",
     "OPENROUTER_API_KEY", "OPENROUTER_MODEL", "OPENROUTER_FAST_MODEL",
+    "TRUSTEDROUTER_API_KEY", "TRUSTEDROUTER_MODEL", "TRUSTEDROUTER_FAST_MODEL",
 )
-CHAT_PROVIDERS = ("ollama", "anthropic", "gemini", "groq", "openrouter")
+CHAT_PROVIDERS = ("ollama", "anthropic", "gemini", "groq", "openrouter", "trustedrouter")
 _ENV_DEFAULTS = {"LLM_PROVIDER": "ollama", "GEMINI_MODEL": "gemini-2.5-flash-lite"}
 
 # Saved settings (news_fetcher/saved_settings.py) last applied by configure().
@@ -166,6 +172,7 @@ def configure(overrides=None):
     global GEMINI_API_KEY, GEMINI_MODEL, GEMINI_FAST_MODEL, _gemini_client
     global GROQ_API_KEY, GROQ_MODEL, GROQ_FAST_MODEL
     global OPENROUTER_API_KEY, OPENROUTER_MODEL, OPENROUTER_FAST_MODEL
+    global TRUSTEDROUTER_API_KEY, TRUSTEDROUTER_MODEL, TRUSTEDROUTER_FAST_MODEL
     overrides = overrides or {}
 
     def get(name):
@@ -198,6 +205,9 @@ def configure(overrides=None):
     OPENROUTER_API_KEY = get("OPENROUTER_API_KEY")
     OPENROUTER_MODEL = get("OPENROUTER_MODEL")
     OPENROUTER_FAST_MODEL = get("OPENROUTER_FAST_MODEL") or OPENROUTER_MODEL
+    TRUSTEDROUTER_API_KEY = get("TRUSTEDROUTER_API_KEY")
+    TRUSTEDROUTER_MODEL = get("TRUSTEDROUTER_MODEL")
+    TRUSTEDROUTER_FAST_MODEL = get("TRUSTEDROUTER_FAST_MODEL") or TRUSTEDROUTER_MODEL
 
     # Forget state tied to the old values: the cached Gemini client holds
     # its key, and the host-health cache names hosts that may have changed.
@@ -223,7 +233,7 @@ def _openrouter_headers():
 #
 # Read through _openai_compatible_config() rather than directly, so tests can
 # monkeypatch the module-level vars the way they already do for Ollama/Gemini.
-OPENAI_COMPATIBLE_PROVIDERS = ("groq", "openrouter")
+OPENAI_COMPATIBLE_PROVIDERS = ("groq", "openrouter", "trustedrouter")
 
 
 def _openai_compatible_config(provider):
@@ -244,6 +254,18 @@ def _openai_compatible_config(provider):
             "fast_model": OPENROUTER_FAST_MODEL,
             "headers": _openrouter_headers(),
             "label": "OpenRouter",
+        }
+    if provider == "trustedrouter":
+        return {
+            "base_url": TRUSTEDROUTER_HOST,
+            "api_key": TRUSTEDROUTER_API_KEY,
+            "model": TRUSTEDROUTER_MODEL,
+            "fast_model": TRUSTEDROUTER_FAST_MODEL,
+            "headers": {"X-Title": "MuckScraper"},
+            "label": "TrustedRouter",
+            # /models is public and lists about 1,000 models; /key is small and
+            # answers 401 for a bad key.
+            "probe_path": "/key",
         }
     return None
 
@@ -313,8 +335,8 @@ def is_configured(tier=TIER_QUALITY):
         return bool(ANTHROPIC_API_KEY and ANTHROPIC_MODEL)
     if provider in OPENAI_COMPATIBLE_PROVIDERS:
         config = _openai_compatible_config(provider)
-        # Both providers in this family require an explicit model name.
-        # Neither has a default that stays valid -- provider catalogues change
+        # Every provider in this family requires an explicit model name.
+        # None has a default that stays valid -- provider catalogues change
         # under you (Groq retired the old llama-3.1-8b-instant default) -- so
         # an unset model must read as "not configured" rather than send an
         # empty or dead model name on every call.
@@ -700,9 +722,9 @@ def _generate_text_openai_compatible(prompt, timeout, model, provider, _attempt=
     """One implementation of the OpenAI `chat/completions` shape, shared by
     every provider that speaks it.
 
-    Groq and OpenRouter differ only in base URL, key and optional headers, so
-    they are config rather than separate functions -- which is what makes "any
-    OpenAI-compatible endpoint" work without new code.
+    Groq, OpenRouter and TrustedRouter differ only in base URL, key and
+    optional headers, so they are config rather than separate functions --
+    which is what makes "any OpenAI-compatible endpoint" work without new code.
     """
     config = _openai_compatible_config(provider)
     if not config or not config["api_key"]:
@@ -816,6 +838,7 @@ def _generate_text_openrouter(prompt, timeout, model=None, _attempt=0):
 _NO_EMBEDDING_PROVIDERS = {
     "groq": "Groq serves no embedding models",
     "openrouter": "OpenRouter routes chat completions only, not embeddings",
+    "trustedrouter": "MuckScraper uses TrustedRouter for chat completions only",
     "anthropic": "Anthropic serves no embedding models",
 }
 _warned_embedding_providers = set()
@@ -904,7 +927,8 @@ _openai_compatible_probe_cache = {}
 
 
 def _probe_openai_compatible(provider):
-    """Whether an OpenAI-compatible endpoint actually answers (GET {base}/models).
+    """Whether an OpenAI-compatible endpoint actually answers (GET {base}/models,
+    or the provider's "probe_path").
 
     A configured key used to be taken as "up", but OPENROUTER_HOST can point at
     a server on the LAN (llama-server, vLLM) that is simply not running: on
@@ -926,7 +950,8 @@ def _probe_openai_compatible(provider):
     if config["api_key"]:
         headers["Authorization"] = f"Bearer {config['api_key']}"
     try:
-        response = requests.get(f"{base}/models", headers=headers, timeout=_OLLAMA_PROBE_TIMEOUT)
+        path = config.get("probe_path", "/models")
+        response = requests.get(f"{base}{path}", headers=headers, timeout=_OLLAMA_PROBE_TIMEOUT)
         online = response.status_code < 500 and response.status_code not in (401, 403)
     except Exception:
         online = False

@@ -57,6 +57,11 @@ PROVIDER_FIELDS = {
         ("OPENROUTER_MODEL", "Main model", "model"),
         ("OPENROUTER_FAST_MODEL", "Fast model", "model"),
     ],
+    "trustedrouter": [
+        ("TRUSTEDROUTER_API_KEY", "API key", "secret"),
+        ("TRUSTEDROUTER_MODEL", "Main model", "model"),
+        ("TRUSTEDROUTER_FAST_MODEL", "Fast model", "model"),
+    ],
 }
 ROUTING_FIELDS = ("LLM_PROVIDER", "LLM_FAST_PROVIDER")
 

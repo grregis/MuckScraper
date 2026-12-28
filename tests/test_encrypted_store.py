@@ -83,6 +83,39 @@ def test_admin_settings_pages_render_without_exposing_saved_keys(app):
         assert response.text.count('<title>') == 1
 
 
+def test_trustedrouter_key_and_routing_are_saved_from_the_page(app):
+    from aggregator import db, config_store
+    from aggregator.models import User, AppSetting, Topic, RssFeed, PromptTemplate, ScheduledFetch
+    for model in (User, AppSetting, Topic, RssFeed, PromptTemplate, ScheduledFetch):
+        model.__table__.create(db.engine)
+    user = User(username='sample-admin', email='admin@example.com', role='admin')
+    user.set_password('password123')
+    db.session.add(user)
+    db.session.commit()
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['_user_id'] = str(user.id)
+        session['_fresh'] = True
+
+    client.post('/admin/settings/llm/provider/trustedrouter', data={
+        'TRUSTEDROUTER_API_KEY': 'private-trustedrouter-key',
+        'TRUSTEDROUTER_MODEL': 'deepseek/deepseek-v4-flash',
+    })
+    client.post('/admin/settings/llm/routing', data={'LLM_PROVIDER': 'trustedrouter', 'LLM_FAST_PROVIDER': 'main'})
+
+    from news_fetcher import llm_client
+    assert config_store._read_overrides() == {
+        'LLM_PROVIDER': 'trustedrouter',
+        'LLM_FAST_PROVIDER': 'main',
+        'TRUSTEDROUTER_API_KEY': 'private-trustedrouter-key',
+        'TRUSTEDROUTER_MODEL': 'deepseek/deepseek-v4-flash',
+    }
+    assert llm_client.is_configured(llm_client.TIER_FAST)
+    page = client.get('/admin/settings/llm').text
+    assert '<option value="trustedrouter" selected>TrustedRouter</option>' in page
+    assert 'private-trustedrouter-key' not in page
+
+
 def test_placeholder_encryption_key_is_refused():
     from aggregator import create_app
     with patch.dict('os.environ', SECRET_KEY='a' * 40,

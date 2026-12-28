@@ -7,6 +7,10 @@ All notable changes to MuckScraper are documented here.
 ## [Unreleased]
 
 ### Added
+- **TrustedRouter as an LLM provider.** Set `LLM_PROVIDER=trustedrouter` (or
+  `LLM_FAST_PROVIDER`) with `TRUSTEDROUTER_API_KEY` and `TRUSTEDROUTER_MODEL`,
+  or choose it in Settings › LLM providers. It has its own key, so it can serve
+  one tier while OpenRouter serves the other.
 - **Paste article text.** When a publisher blocks MuckScraper from reading an
   article, open it in your own browser, copy the text and paste it on the
   article page (scraper role and up). The article's summary and analysis and

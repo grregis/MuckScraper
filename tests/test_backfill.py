@@ -68,6 +68,7 @@ def test_order_and_paid_ack():
     assert not bf.needs_paid_ack("openrouter", "http://vllm:8000/v1")            # a Compose service
     assert bf.needs_paid_ack("openrouter", "https://8.8.8.8/api/v1")             # a public address
     assert bf.needs_paid_ack("openrouter", "")
+    assert bf.needs_paid_ack("trustedrouter")
 
 
 # ── requests ──
