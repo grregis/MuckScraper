@@ -277,7 +277,7 @@ def save_opinion_piece(title, url, source_name, published_at, content, image_url
             bias_score=outlet.bias_score if outlet else None,
             date=published_at,
             content=sanitize_html(f"<div>{content}</div>") if content else None,
-            image_url=image_url,
+            image_url=image_url or getattr(scrape_result, "image", None),
         ))
         savepoint.commit()
         return True
