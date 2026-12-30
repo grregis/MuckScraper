@@ -7,9 +7,9 @@
 # LLM_PROVIDER / EMBEDDING_PROVIDER so either can be flipped back to "ollama"
 # with no code changes once Ollama is reachable again.
 #
-# Note the asymmetry: every provider here can generate text, but only Ollama
-# and Gemini can produce embeddings -- see get_embedding().
+# Chat and embedding providers are selected separately -- see get_embedding().
 
+import math
 import os
 import re
 import time
@@ -468,7 +468,7 @@ _inference_state = {"wedged": False, "logged_skip": False}
 def uses_ollama():
     """Whether any chat tier or embeddings are served by Ollama."""
     _sync_config()
-    return "ollama" in providers_in_use() or EMBEDDING_PROVIDER != "gemini"
+    return "ollama" in providers_in_use() or EMBEDDING_PROVIDER not in ("gemini", "openai_compatible")
 
 
 def probe_ollama_inference():
@@ -815,7 +815,7 @@ def _generate_text_openrouter(prompt, timeout, model=None, _attempt=0):
 # "unknown value" so the warning can say *why* rather than just "unrecognized".
 _NO_EMBEDDING_PROVIDERS = {
     "groq": "Groq serves no embedding models",
-    "openrouter": "OpenRouter routes chat completions only, not embeddings",
+    "openrouter": "choose openai_compatible to use the OpenRouter host for embeddings",
     "anthropic": "Anthropic serves no embedding models",
 }
 _warned_embedding_providers = set()
@@ -836,6 +836,8 @@ def get_embedding(text):
     from Story.embedding's Vector(768)) or story grouping silently degrades.
     """
     _sync_config()
+    if EMBEDDING_PROVIDER == "openai_compatible":
+        return _get_embedding_openai_compatible(text)
     if EMBEDDING_PROVIDER == "gemini":
         return _get_embedding_gemini(text)
     if EMBEDDING_PROVIDER not in ("ollama", "") and EMBEDDING_PROVIDER not in _warned_embedding_providers:
@@ -845,10 +847,39 @@ def get_embedding(text):
         )
         logger.warning(
             "  [llm_client] EMBEDDING_PROVIDER=%s but %s -- using Ollama for embeddings. "
-            "Set EMBEDDING_PROVIDER=ollama or gemini to silence this.",
+            "Set EMBEDDING_PROVIDER to ollama, gemini or openai_compatible.",
             EMBEDDING_PROVIDER, reason,
         )
     return _get_embedding_ollama(text)
+
+
+def _get_embedding_openai_compatible(text):
+    """Do not mix embedding spaces by failing over to a different model."""
+    config = _openai_compatible_config("openrouter")
+    headers = dict(config["headers"])
+    if config["api_key"]:
+        headers["Authorization"] = f"Bearer {config['api_key']}"
+    try:
+        response = requests.post(
+            config["base_url"].rstrip("/") + "/embeddings",
+            headers=headers,
+            json={"model": EMBEDDING_MODEL, "input": text, "dimensions": 768},
+            timeout=30,
+        )
+        response.raise_for_status()
+        vector = response.json()["data"][0]["embedding"]
+        # A server may ignore dimensions. Never truncate or store a zero vector.
+        if not isinstance(vector, list) or len(vector) != 768 or any(
+            type(value) not in (int, float) for value in vector
+        ):
+            raise ValueError("expected 768 numeric values")
+        norm = math.hypot(*vector)
+        if not math.isfinite(norm) or not norm:
+            raise ValueError("invalid embedding norm")
+        return [value / norm for value in vector]
+    except (requests.RequestException, KeyError, IndexError, TypeError, ValueError, OverflowError) as exc:
+        logger.info("  [llm_client] OpenAI-compatible embedding failed (%s)", type(exc).__name__)
+        return None
 
 
 def _get_embedding_ollama(text):

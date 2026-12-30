@@ -218,6 +218,27 @@ class ProviderDispatchTests(unittest.TestCase):
         ollama.assert_called_once()
 
 
+class CompatibleEmbeddingTests(unittest.TestCase):
+    def test_bad_results_never_mix_in_ollama_vectors(self):
+        for vector in ([], [1] * 1024, [0] * 768, [float("nan")] * 768, ["1"] * 768):
+            with self.subTest(length=len(vector)), \
+                 mock.patch.object(llm_client, "EMBEDDING_PROVIDER", "openai_compatible"), \
+                 mock.patch.object(llm_client, "_get_embedding_ollama") as ollama, \
+                 mock.patch.object(llm_client.requests, "post") as post:
+                post.return_value = _FakeResponse(json_data={"data": [{"embedding": vector}]})
+                self.assertIsNone(llm_client.get_embedding("text"))
+                ollama.assert_not_called()
+                post.assert_called_once()
+
+    def test_keyless_local_server_and_unavailable_endpoint(self):
+        with mock.patch.multiple(llm_client, EMBEDDING_PROVIDER="openai_compatible", OPENROUTER_API_KEY=""), \
+             mock.patch.object(llm_client.requests, "post", side_effect=llm_client.requests.Timeout) as post, \
+             mock.patch.object(llm_client, "_get_embedding_ollama") as ollama:
+            self.assertIsNone(llm_client.get_embedding("text"))
+            self.assertNotIn("Authorization", post.call_args.kwargs["headers"])
+            ollama.assert_not_called()
+
+
 class EmbeddingProviderWarningTests(unittest.TestCase):
     def setUp(self):
         llm_client._warned_embedding_providers.clear()
