@@ -399,9 +399,30 @@ starting point. Change them on these pages to suit your own beat.
 the project, but `LLM_PROVIDER` also accepts `gemini`, `groq`, and `openrouter`.
 The OpenRouter path is a generic OpenAI-compatible client — set `OPENROUTER_HOST`
 to any endpoint speaking `chat/completions` (DeepSeek, OpenAI, Together, a local
-vLLM) and it works with no code change. Embeddings are a separate axis
-(`EMBEDDING_PROVIDER`) and only Ollama and Gemini can serve them; Groq has no
-embedding models and OpenRouter routes chat completions only.
+vLLM) and it works with no code change.
+
+**Embeddings for story grouping.** Ollama remains the default. To use an
+compatible server, set the embedding provider separately. It shares
+`OPENROUTER_HOST` and the optional `OPENROUTER_API_KEY` with OpenRouter chat:
+
+```
+EMBEDDING_PROVIDER=openai_compatible
+OPENROUTER_HOST=http://localhost:8000/v1
+EMBEDDING_MODEL=your-embedding-model
+```
+
+By default the request includes `dimensions: 768`. For servers that reject
+this field, set `EMBEDDING_SEND_DIMENSIONS=false` and recreate the workers.
+Remove the setting to send the field again. The width check always runs.
+
+Use an address reachable from the worker. Point it only at a service you trust with
+article text. A server without authentication needs no key. The model must
+return 768 values per input. Results are normalized, and failed or invalid
+responses leave the embedding unset. There is no automatic retry on Ollama.
+
+Re-embed the corpus when changing models. Equal dimensions do not make
+different models comparable. Existing `ollama`, `gemini` and legacy
+`openrouter` (Ollama fallback) settings keep their behavior.
 
 **Splitting the two workloads (`LLM_FAST_PROVIDER`).** A run makes ~1,140
 mechanical calls against ~65 summary/deep-report calls (see below). Those two

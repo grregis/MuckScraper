@@ -44,6 +44,8 @@ class _Recorder(BaseHTTPRequestHandler):
         payload = json.dumps({
             "choices": [{"message": {"content": f"echo:{body.get('model')}"}}]
         }).encode()
+        if self.path == "/v1/embeddings":
+            payload = json.dumps({"data": [{"embedding": [3, 4] + [0] * 766}]}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
@@ -84,6 +86,20 @@ class OpenAICompatibleLoopbackTests(unittest.TestCase):
         for p in self._patchers:
             p.start()
         self.addCleanup(lambda: [p.stop() for p in self._patchers])
+
+    def test_embeddings_use_the_configured_host_and_separate_model(self):
+        with mock.patch.multiple(llm_client, EMBEDDING_PROVIDER="openai_compatible",
+                                 EMBEDDING_MODEL="local/embed", OPENROUTER_HOST=llm_client.OPENROUTER_HOST + "/"):
+            self.assertFalse(llm_client.uses_ollama())
+            result = llm_client.get_embedding("今日のニュース")
+        self.assertEqual(result, [0.6, 0.8] + [0.0] * 766)
+        self.assertEqual(len(_Recorder.requests_seen), 1)
+        request = _Recorder.requests_seen[0]
+        self.assertEqual(request["path"], "/v1/embeddings")
+        self.assertEqual(request["headers"]["Authorization"], "Bearer test-key")
+        self.assertEqual(request["body"], {
+            "model": "local/embed", "input": "今日のニュース", "dimensions": 768,
+        })
 
     def test_real_request_reaches_the_expected_path_and_returns_content(self):
         result = llm_client.generate_text("hello", timeout=5)

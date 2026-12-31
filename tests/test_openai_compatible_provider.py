@@ -218,6 +218,49 @@ class ProviderDispatchTests(unittest.TestCase):
         ollama.assert_called_once()
 
 
+class CompatibleEmbeddingTests(unittest.TestCase):
+    def test_optional_dimensions_still_checks_width(self):
+        with mock.patch.object(llm_client, "EMBEDDING_SEND_DIMENSIONS", False), \
+             mock.patch.object(llm_client.requests, "post") as post:
+            post.return_value = _FakeResponse(json_data={"data": [{"embedding": [1] * 768}]})
+            self.assertEqual(len(llm_client._get_embedding_openai_compatible("text")), 768)
+            self.assertNotIn("dimensions", post.call_args.kwargs["json"])
+            post.return_value = _FakeResponse(json_data={"data": [{"embedding": [1] * 512}]})
+            with self.assertLogs(llm_client.logger, "WARNING") as logs:
+                self.assertIsNone(llm_client._get_embedding_openai_compatible("text"))
+            self.assertIn("expected 768", logs.output[0])
+
+    def test_rejection_reports_status_and_field_without_echoing_private_input(self):
+        response = llm_client.requests.Response()
+        response.status_code = 400
+        response._content = b'{"error":{"message":"Unsupported parameter: dimensions. private article"}}'
+        with mock.patch.object(llm_client.requests, "post", return_value=response), \
+             self.assertLogs(llm_client.logger, "WARNING") as logs:
+            self.assertIsNone(llm_client._get_embedding_openai_compatible("private article"))
+        self.assertIn("400", logs.output[0])
+        self.assertIn("dimensions", logs.output[0])
+        self.assertNotIn("private article", logs.output[0])
+
+    def test_bad_results_never_mix_in_ollama_vectors(self):
+        for vector in ([], [1] * 1024, [0] * 768, [float("nan")] * 768, ["1"] * 768):
+            with self.subTest(length=len(vector)), \
+                 mock.patch.object(llm_client, "EMBEDDING_PROVIDER", "openai_compatible"), \
+                 mock.patch.object(llm_client, "_get_embedding_ollama") as ollama, \
+                 mock.patch.object(llm_client.requests, "post") as post:
+                post.return_value = _FakeResponse(json_data={"data": [{"embedding": vector}]})
+                self.assertIsNone(llm_client.get_embedding("text"))
+                ollama.assert_not_called()
+                post.assert_called_once()
+
+    def test_keyless_local_server_and_unavailable_endpoint(self):
+        with mock.patch.multiple(llm_client, EMBEDDING_PROVIDER="openai_compatible", OPENROUTER_API_KEY=""), \
+             mock.patch.object(llm_client.requests, "post", side_effect=llm_client.requests.Timeout) as post, \
+             mock.patch.object(llm_client, "_get_embedding_ollama") as ollama:
+            self.assertIsNone(llm_client.get_embedding("text"))
+            self.assertNotIn("Authorization", post.call_args.kwargs["headers"])
+            ollama.assert_not_called()
+
+
 class EmbeddingProviderWarningTests(unittest.TestCase):
     def setUp(self):
         llm_client._warned_embedding_providers.clear()
