@@ -402,7 +402,8 @@ to any endpoint speaking `chat/completions` (DeepSeek, OpenAI, Together, a local
 vLLM) and it works with no code change.
 
 **Embeddings for story grouping.** Ollama remains the default. To use an
-OpenAI-compatible embeddings server independently of the chat provider:
+compatible server, set the embedding provider separately. It shares
+`OPENROUTER_HOST` and the optional `OPENROUTER_API_KEY` with OpenRouter chat:
 
 ```
 EMBEDDING_PROVIDER=openai_compatible
@@ -410,8 +411,11 @@ OPENROUTER_HOST=http://localhost:8000/v1
 EMBEDDING_MODEL=your-embedding-model
 ```
 
-Use an address reachable from the worker. This shares the OpenRouter chat
-endpoint and its optional key. Point it only at a service you trust with
+By default the request includes `dimensions: 768`. For servers that reject
+this field, set `EMBEDDING_SEND_DIMENSIONS=false` and recreate the workers.
+Remove the setting to send the field again. The width check always runs.
+
+Use an address reachable from the worker. Point it only at a service you trust with
 article text. A server without authentication needs no key. The model must
 return 768 values per input. Results are normalized, and failed or invalid
 responses leave the embedding unset. There is no automatic retry on Ollama.

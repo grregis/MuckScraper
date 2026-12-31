@@ -27,6 +27,9 @@ LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "ollama").strip().lower()
 # and friends already use, so an install that only ever set LLM_PROVIDER keeps
 # sending everything to one backend.
 LLM_FAST_PROVIDER = os.environ.get("LLM_FAST_PROVIDER", "").strip().lower() or LLM_PROVIDER
+EMBEDDING_SEND_DIMENSIONS = os.environ.get("EMBEDDING_SEND_DIMENSIONS", "true").strip().lower() not in (
+    "0", "false", "no", "off",
+)
 EMBEDDING_PROVIDER = os.environ.get("EMBEDDING_PROVIDER", "ollama").strip().lower()
 
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "")
@@ -859,15 +862,39 @@ def _get_embedding_openai_compatible(text):
     headers = dict(config["headers"])
     if config["api_key"]:
         headers["Authorization"] = f"Bearer {config['api_key']}"
+    payload = {"model": EMBEDDING_MODEL, "input": text}
+    if EMBEDDING_SEND_DIMENSIONS:
+        payload["dimensions"] = 768
     try:
         response = requests.post(
             config["base_url"].rstrip("/") + "/embeddings",
             headers=headers,
-            json={"model": EMBEDDING_MODEL, "input": text, "dimensions": 768},
+            json=payload,
             timeout=30,
         )
         response.raise_for_status()
         vector = response.json()["data"][0]["embedding"]
+    except requests.HTTPError as exc:
+        # Servers may echo private text or credentials. Only quote known diagnostics.
+        if exc.response is None:
+            logger.warning("  [llm_client] Embedding HTTP error without a response")
+            return None
+        excerpt = exc.response.text[:1024]
+        detail = re.search(
+            r"unsupported parameter|unknown field|not supported|extra inputs are not permitted|"
+            r"invalid model|model not found|unauthorized|invalid api key|rate limit exceeded|dimensions",
+            excerpt, re.IGNORECASE,
+        )
+        reason = detail.group() if detail else type(exc).__name__
+        if "dimensions" in excerpt.lower() and reason.lower() != "dimensions":
+            reason += " (dimensions)"
+        logger.warning("  [llm_client] Embedding HTTP %s: %s", exc.response.status_code, reason)
+        return None
+    except (requests.RequestException, KeyError, IndexError, TypeError, ValueError) as exc:
+        logger.warning("  [llm_client] Embedding request or response failed (%s)", type(exc).__name__)
+        return None
+
+    try:
         # A server may ignore dimensions. Never truncate or store a zero vector.
         if not isinstance(vector, list) or len(vector) != 768 or any(
             type(value) not in (int, float) for value in vector
@@ -877,8 +904,8 @@ def _get_embedding_openai_compatible(text):
         if not math.isfinite(norm) or not norm:
             raise ValueError("invalid embedding norm")
         return [value / norm for value in vector]
-    except (requests.RequestException, KeyError, IndexError, TypeError, ValueError, OverflowError) as exc:
-        logger.info("  [llm_client] OpenAI-compatible embedding failed (%s)", type(exc).__name__)
+    except (ValueError, OverflowError) as exc:
+        logger.warning("  [llm_client] Invalid OpenAI-compatible embedding: %s", exc)
         return None
 
 
