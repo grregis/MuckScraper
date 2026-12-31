@@ -521,6 +521,11 @@ def low_value_article_reason(title=None, url=None):
     parsed = urlparse(url or "")
     parsed_path = parsed.path.lower()
 
+    # A bare site root (e.g. a Google News proxy feed emitting the publisher's
+    # homepage as an item) is not an article.
+    if parsed.netloc and parsed_path in ("", "/"):
+        return "low_value_url"
+
     if any(hint in parsed_path for hint in LOW_VALUE_URL_HINTS):
         return "low_value_url"
 

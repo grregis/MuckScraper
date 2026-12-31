@@ -100,6 +100,8 @@ class ScrapeResult:
     # The byline the publisher's page declares (raw; clean with
     # news_fetcher.bylines.clean_byline). Only set when the page was fetched.
     author: str | None = None
+    # Lead image (og:image / twitter:image) from the publisher page, when present.
+    image: str | None = None
 
     @property
     def succeeded(self):
@@ -586,6 +588,27 @@ def _is_article_type(item):
     return False
 
 
+def extract_og_image(html, base_url=None):
+    """Best-effort lead image URL from OpenGraph/Twitter meta tags."""
+    try:
+        soup = _soup_of(html)
+    except Exception:
+        return None
+    for attrs in (
+        {"property": "og:image:secure_url"},
+        {"property": "og:image:url"},
+        {"property": "og:image"},
+        {"name": "twitter:image"},
+        {"name": "twitter:image:src"},
+    ):
+        tag = soup.find("meta", attrs=attrs)
+        if tag and tag.get("content"):
+            url = tag["content"].strip()
+            if url:
+                return urljoin(base_url, url) if base_url else url
+    return None
+
+
 def extract_structured_metadata(html, url):
     """
     Extract article-ish text from JSON-LD, OpenGraph, Twitter cards, and
@@ -940,6 +963,8 @@ def _scrape_publisher(url, fallback_content=None, force=False):
     def with_author(result):
         if initial_html and result is not None:
             result.author = author_from_html(initial_html, soup=_soup_of(initial_html))
+            if getattr(result, "succeeded", False) and not getattr(result, "image", None):
+                result.image = extract_og_image(initial_html, url)
         return result
 
     result = try_bs4(url, method="bs4")

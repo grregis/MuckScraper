@@ -448,7 +448,8 @@ def store_articles(articles_data, topic_name, provider=None, assign_topic=None):
         
         logger.info(f"Processing: {title}")
 
-        if is_roundup_article(title, raw_url):
+        is_roundup = is_roundup_article(title, raw_url)
+        if is_roundup:
             image_url = None
 
         if not outlet:
@@ -558,7 +559,10 @@ def store_articles(articles_data, topic_name, provider=None, assign_topic=None):
             date=published_at,
             fetched_at=datetime.utcnow(),
             bias_score=outlet.bias_score,
-            image_url=image_url,
+            # Use the page's own picture when the feed carried none. Roundups are
+            # excluded on purpose: the branch above clears their picture, and a
+            # plain `or` would put the page picture back.
+            image_url=image_url or (None if is_roundup else getattr(scrape_result, "image", None)),
             embedding=article_embedding,
             scrape_status=scrape_result.status,
             scrape_method=truncate_db_string(scrape_result.method, 255),
